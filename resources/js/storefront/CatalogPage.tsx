@@ -63,14 +63,14 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
       </button>
       <form className={expanded ? 'filter-fields open' : 'filter-fields'} id="catalog-filters"
         key={['platform', 'region', 'min_price', 'max_price'].map((key) => params.get(key) ?? '').join('|')} onSubmit={apply}>
-        <label>Platform
-          <select name="platform" defaultValue={params.get('platform') ?? ''}>
+        <label><span id="platform-label">Platform</span>
+          <select name="platform" aria-labelledby="platform-label" defaultValue={params.get('platform') ?? ''}>
             <option value="">All platforms</option>
             {Object.entries(platforms).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
-        <label>Activation region
-          <select name="region" defaultValue={params.get('region') ?? ''}>
+        <label><span id="region-label">Activation region</span>
+          <select name="region" aria-labelledby="region-label" defaultValue={params.get('region') ?? ''}>
             <option value="">All regions</option>
             {Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
@@ -118,8 +118,8 @@ export function CatalogPage() {
               ? state.data.pagination.total + (state.data.pagination.total === 1 ? ' game' : ' games')
               : 'Games'}</span>
             <label className="sort-control"><ArrowDownUp size={16} aria-hidden="true" />
-              <span className="sr-only">Sort games</span>
-              <select value={params.get('sort') ?? 'relevance'}
+              <span className="sr-only" id="sort-label">Sort games</span>
+              <select aria-labelledby="sort-label" value={params.get('sort') ?? 'relevance'}
                 onChange={(event) => setParams(updateFilters(params, { sort: event.target.value }))}>
                 {Object.entries(sortLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
               </select>

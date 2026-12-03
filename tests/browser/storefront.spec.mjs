@@ -13,7 +13,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
 
     if (viewport.width === 375) await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('Platform', { exact: true }).selectOption('steam');
-    await page.getByLabel('Activation region').selectOption('global');
+    await page.getByLabel('Activation region', { exact: true }).selectOption('global');
     await page.getByLabel('Max', { exact: true }).fill('15');
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page).toHaveURL(/platform=steam&region=global&max_price=1500/);

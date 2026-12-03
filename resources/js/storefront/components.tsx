@@ -75,7 +75,7 @@ export function LocalImage({ path, eager = false }: { path: string | null; eager
 
 export function Tags({ product }: { product: Listing }) {
   return (
-    <div className="tags" aria-label="Platform and activation region">
+    <div className="tags">
       {product.platform && <span>{platforms[product.platform] ?? product.platform}</span>}
       {product.region && <span>{regions[product.region] ?? product.region}</span>}
     </div>
