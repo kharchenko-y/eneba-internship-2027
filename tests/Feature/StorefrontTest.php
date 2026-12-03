@@ -80,6 +80,11 @@ class StorefrontTest extends DatabaseTestCase
         $this->getJson('/api/products?q=steam')->assertOk()->assertJsonCount(0, 'products');
         $this->getJson('/api/products?q='.urlencode('%_'))->assertOk()
             ->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'literal');
+
+        $this->seed(DemoCatalogSeeder::class);
+        foreach (['verdent' => 'verdant-circuit', 'nein' => 'neon-divide', 'neno' => 'neon-divide'] as $misspelling => $slug) {
+            $this->getJson('/api/products?q='.$misspelling)->assertOk()->assertJsonPath('products.0.slug', $slug);
+        }
     }
 
     public function test_catalog_filters_prices_sorts_paginates_and_validates(): void

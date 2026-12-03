@@ -19,7 +19,12 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(page).toHaveURL(/platform=steam&region=global&max_price=1500/);
     await expect(page.getByRole('heading', { name: 'Hollow Atlas' })).toHaveCount(0);
     await page.getByLabel('Sort games').selectOption('price-asc');
-    await page.getByRole('searchbox', { name: 'Search games' }).fill('neon divid');
+    const search = page.getByRole('searchbox', { name: 'Search games' });
+    await search.fill('neon ');
+    await expect(page).toHaveURL(/q=neon(?:&|$)/);
+    await expect(search).toHaveValue('neon ');
+    await search.press('End');
+    await search.pressSequentially('divid');
     await expect(page).toHaveURL(/q=neon\+divid/);
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible();
     await page.getByRole('link', { name: /Neon Divide/ }).click();

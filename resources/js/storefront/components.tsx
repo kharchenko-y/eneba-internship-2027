@@ -25,7 +25,7 @@ export function Header() {
   const committed = catalog ? params.get('q') ?? '' : '';
   const [draft, setDraft] = useState(committed);
 
-  useEffect(() => setDraft(committed), [pathname, committed]);
+  useEffect(() => setDraft((current) => current.trim() === committed ? current : committed), [pathname, committed]);
   useEffect(() => {
     const query = draft.trim();
     if (!catalog || query === committed) return;

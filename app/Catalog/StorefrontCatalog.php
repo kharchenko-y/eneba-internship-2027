@@ -103,11 +103,19 @@ class StorefrontCatalog
         $prefix = $literal.'%';
         $substring = '%'.$literal.'%';
         $fuzzy = mb_strlen($term) >= 3 && preg_match('/[\p{L}\p{N}]/u', $term) && ! strpbrk($term, '%_!');
+        $checkSpelling = preg_match('/\A[\p{L}\p{N}]{4,}\z/u', $term);
 
-        $query->where(function (Builder $matches) use ($substring, $term, $fuzzy): void {
+        $query->where(function (Builder $matches) use ($substring, $term, $fuzzy, $checkSpelling): void {
             $matches->whereRaw("products.search_name LIKE ? ESCAPE '!'", [$substring]);
             if ($fuzzy) {
                 $matches->orWhereRaw('word_similarity(?, products.search_name) >= 0.53', [$term]);
+            }
+            if ($checkSpelling) {
+                $matches->orWhereRaw(
+                    "EXISTS (SELECT 1 FROM regexp_split_to_table(products.search_name, '[^[:alnum:]]+') AS tokens(word)
+                      WHERE levenshtein_less_equal(word, ?, 1) <= 1 OR word = ANY(string_to_array(?, '|')))",
+                    [$term, $this->adjacentTranspositions($term)],
+                );
             }
         });
 
@@ -122,5 +130,18 @@ class StorefrontCatalog
                 $query->orderByRaw('word_similarity(?, products.search_name) DESC', [$term]);
             }
         }
+    }
+
+    private function adjacentTranspositions(string $term): string
+    {
+        $characters = mb_str_split($term);
+        $variants = [];
+        for ($index = 1; $index < count($characters); $index++) {
+            $variant = $characters;
+            [$variant[$index - 1], $variant[$index]] = [$characters[$index], $characters[$index - 1]];
+            $variants[] = implode('', $variant);
+        }
+
+        return implode('|', $variants);
     }
 }

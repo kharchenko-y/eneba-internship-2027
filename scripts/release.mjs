@@ -103,6 +103,8 @@ export async function verifyDeployment({
   assert(listing(details.product) && details.product.slug === product && Array.isArray(details.offers)
     && details.selection && details.offers.every((offer) => typeof offer.in_stock === 'boolean' && !('code' in offer)),
   'The known product detail response has an invalid shape.');
+  const spelling = await json('/api/products?q=neno');
+  assert(spelling.products?.some((item) => item.slug === 'neon-divide'), 'The search API did not match a transposed title word.');
   assert(Array.isArray(legacy.products) && legacy.products.some((item) =>
     item.slug === 'signal-drift' && Number.isSafeInteger(item.id)), 'The legacy catalog row is missing.');
 
