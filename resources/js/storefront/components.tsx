@@ -1,0 +1,146 @@
+import { ArrowRight, Gamepad2, ImageOff, Search } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { money, platforms, regions, type Listing, type Offer } from './api';
+
+function searchQuery(params: URLSearchParams, query: string) {
+  const next = new URLSearchParams(params);
+  if (query) next.set('q', query);
+  else next.delete('q');
+  next.delete('page');
+  return next;
+}
+
+export function Header() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const catalog = pathname === '/search';
+  const committed = catalog ? params.get('q') ?? '' : '';
+  const [draft, setDraft] = useState(committed);
+
+  useEffect(() => setDraft(committed), [pathname, committed]);
+  useEffect(() => {
+    const query = draft.trim();
+    if (!catalog || query === committed) return;
+
+    const debounce = window.setTimeout(
+      () => setParams(searchQuery(params, query), { replace: true }), 280,
+    );
+    return () => window.clearTimeout(debounce);
+  }, [catalog, committed, draft, params, setParams]);
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = searchQuery(catalog ? params : new URLSearchParams(), draft.trim());
+    if (catalog) {
+      if (next.toString() !== params.toString()) setParams(next);
+    } else {
+      navigate({ pathname: '/search', search: next.toString() });
+    }
+  }
+
+  return (
+    <header className="site-header">
+      <a className="skip-link" href="#content">Skip to content</a>
+      <div className="header-inner wrap">
+        <Link className="wordmark" to="/" aria-label="Night Arcade home">
+          <span className="brand-mark" aria-hidden="true"><Gamepad2 size={21} strokeWidth={2.2} /></span>
+          <span>Night<span className="brand-accent"> Arcade</span></span>
+        </Link>
+        <nav className="nav-links" aria-label="Main navigation">
+          <NavLink end to="/">Home</NavLink>
+          <NavLink to="/search">Catalog</NavLink>
+        </nav>
+        <form className="header-search" role="search" onSubmit={search}>
+          <label className="sr-only" htmlFor="game-search">Search games</label>
+          <input id="game-search" type="search" value={draft} maxLength={100}
+            autoComplete="off" placeholder="Search games" onChange={(event) => setDraft(event.target.value)} />
+          <button type="submit" aria-label="Submit search"><Search size={18} aria-hidden="true" /></button>
+        </form>
+      </div>
+    </header>
+  );
+}
+
+export function LocalImage({ path, eager = false }: { path: string | null; eager?: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!path?.startsWith('/art/') || failed === path) {
+    return <span className="art-placeholder" aria-hidden="true"><ImageOff size={28} /></span>;
+  }
+
+  return <img src={path} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'}
+    onError={() => setFailed(path)} />;
+}
+
+export function Tags({ product }: { product: Listing }) {
+  return (
+    <div className="tags" aria-label="Platform and activation region">
+      {product.platform && <span>{platforms[product.platform] ?? product.platform}</span>}
+      {product.region && <span>{regions[product.region] ?? product.region}</span>}
+    </div>
+  );
+}
+
+export function ProductCard({ product }: { product: Listing }) {
+  return (
+    <article className="product-card">
+      <Link to={'/product/' + encodeURIComponent(product.slug)} className="card-link">
+        <div className="card-art"><LocalImage path={product.cover_path} /></div>
+        <div className="card-content">
+          <Tags product={product} />
+          <h3>{product.title}</h3>
+          <div className="card-price">
+            {product.price_cents === null
+              ? <span className="stock-label">{product.has_offers ? 'Sold out' : 'No offers yet'}</span>
+              : <><strong>{money(product.price_cents)}</strong>
+                {product.original_price_cents !== null && <del>{money(product.original_price_cents)}</del>}</>}
+            <ArrowRight className="card-arrow" size={17} aria-hidden="true" />
+          </div>
+        </div>
+      </Link>
+    </article>
+  );
+}
+
+export function OfferRow({ offer, selected, onSelect }: {
+  offer: Offer;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <label className={'offer-row' + (selected ? ' selected' : '') + (!offer.in_stock ? ' unavailable' : '')}>
+      <input type="radio" name="offer" checked={selected} disabled={!offer.in_stock} onChange={onSelect} />
+      <span className="offer-seller">
+        <strong>{offer.seller}</strong>
+        <small>{(offer.rating_basis_points / 100).toFixed(1)}% positive{!offer.in_stock && ' · Sold out'}</small>
+      </span>
+      <span className="offer-price">
+        {offer.original_price_cents !== null && <del>{money(offer.original_price_cents)}</del>}
+        <strong>{money(offer.price_cents)}</strong>
+      </span>
+    </label>
+  );
+}
+
+export function Status({ children, retry, actionLabel = 'Try again' }: {
+  children: string; retry?: () => void; actionLabel?: string;
+}) {
+  return (
+    <div className="status" role="status">
+      <p>{children}</p>
+      {retry && <button className="button secondary" onClick={retry}>{actionLabel}</button>}
+    </div>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="site-footer">
+      <div className="wrap">
+        <strong>Night Arcade</strong>
+        <span>Internship demo. Fictional offers and keys.</span>
+      </div>
+    </footer>
+  );
+}

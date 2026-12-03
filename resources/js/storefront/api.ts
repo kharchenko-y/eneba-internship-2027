@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react';
+
+export type Listing = {
+  id: number;
+  slug: string;
+  title: string;
+  platform: string | null;
+  region: string | null;
+  cover_path: string | null;
+  price_cents: number | null;
+  original_price_cents: number | null;
+  has_offers: boolean;
+};
+
+export type Offer = {
+  id: number;
+  price_cents: number;
+  original_price_cents: number | null;
+  seller: string;
+  rating_basis_points: number;
+  in_stock: boolean;
+};
+
+export type Catalog = {
+  products: Listing[];
+  pagination: { page: number; per_page: number; total: number; last_page: number };
+};
+
+export type Product = {
+  product: Listing & { description: string | null };
+  offers: Offer[];
+  selection: { offer_id: number | null; requested_offer_unavailable: boolean };
+};
+
+export type Block = {
+  slug: string;
+  type: 'banner' | 'featured' | 'deals';
+  title: string;
+  source: string;
+};
+
+export type Banner = {
+  headline: string;
+  description: string;
+  image_path: string;
+  action_label: string;
+  action_path: string;
+};
+
+type State<T> =
+  | { status: 'loading' }
+  | { status: 'ready'; data: T }
+  | { status: 'error'; code?: number };
+
+export function useApi<T>(path: string) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ path: string; attempt: number; state: State<T> }>();
+
+  useEffect(() => {
+    const request = new AbortController();
+    function finish(state: State<T>) {
+      if (!request.signal.aborted) {
+        setResult({ path, attempt, state });
+      }
+    }
+
+    async function load() {
+      try {
+        const response = await fetch(path, {
+          headers: { Accept: 'application/json' },
+          signal: request.signal,
+        });
+        if (!response.ok) {
+          finish({ status: 'error', code: response.status });
+          return;
+        }
+        finish({ status: 'ready', data: await response.json() as T });
+      } catch {
+        finish({ status: 'error' });
+      }
+    }
+
+    void load();
+    return () => request.abort();
+  }, [path, attempt]);
+
+  const state: State<T> = result?.path === path && result.attempt === attempt
+    ? result.state
+    : { status: 'loading' };
+  return { state, retry: () => setAttempt((value) => value + 1) };
+}
+
+export const platforms: Record<string, string> = {
+  steam: 'Steam',
+  gog: 'GOG',
+  xbox: 'Xbox',
+  playstation: 'PlayStation',
+};
+
+export const regions: Record<string, string> = {
+  global: 'Global',
+  europe: 'Europe',
+  'north-america': 'North America',
+};
+
+const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
+export const money = (cents: number) => euros.format(cents / 100);

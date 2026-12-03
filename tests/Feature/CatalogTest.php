@@ -3,22 +3,11 @@
 namespace Tests\Feature;
 
 use Database\Seeders\DemoProductSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use Tests\DatabaseTestCase;
 
-class CatalogTest extends TestCase
+class CatalogTest extends DatabaseTestCase
 {
-    use RefreshDatabase;
-
-    protected function beforeRefreshingDatabase(): void
-    {
-        if (! str_ends_with(DB::connection()->getDatabaseName(), '_test')) {
-            throw new RuntimeException('Use a disposable PostgreSQL database ending in _test.');
-        }
-    }
-
     public function test_catalog_returns_the_postgresql_row(): void
     {
         $this->assertSame('pgsql', DB::connection()->getPdo()->getAttribute(\PDO::ATTR_DRIVER_NAME));
@@ -30,11 +19,11 @@ class CatalogTest extends TestCase
 
         $this->getJson('/api/catalog')
             ->assertOk()
-            ->assertExactJson(['products' => [[
+            ->assertJsonFragment([
                 'id' => $id,
                 'slug' => 'feature-test-product',
                 'title' => 'Inserted by the feature test',
-            ]]]);
+            ]);
     }
 
     public function test_demo_seed_preserves_an_edited_row_when_repeated(): void
@@ -48,14 +37,14 @@ class CatalogTest extends TestCase
         $this->seed(DemoProductSeeder::class);
         $this->seed(DemoProductSeeder::class);
 
-        $this->assertDatabaseCount('products', 1);
+        $this->assertSame(1, $product->count());
         $this->getJson('/api/catalog')
             ->assertOk()
-            ->assertExactJson(['products' => [[
+            ->assertJsonFragment([
                 'id' => $id,
                 'slug' => DemoProductSeeder::SLUG,
                 'title' => 'Edited in PostgreSQL',
-            ]]]);
+            ]);
     }
 
     public function test_page_serves_the_react_mount_and_built_assets(): void

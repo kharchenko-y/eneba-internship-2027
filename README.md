@@ -1,6 +1,6 @@
 # Night Arcade
 
-An Eneba internship demo. Laravel serves the React catalog and reads PostgreSQL at `GET /api/catalog`. `GET /up` checks application health.
+An indie game marketplace for the Eneba internship assignment. Laravel serves the React storefront and the PostgreSQL-backed homepage, catalog and seller-offer API. All game art was originally generated for Night Arcade and is served as local WebP.
 
 ## Local development
 
@@ -12,21 +12,22 @@ npm ci
 php artisan key:generate
 php artisan migrate
 php artisan db:seed --class=DemoProductSeeder
+php artisan db:seed --class=DemoCatalogSeeder
 npm run build
 php artisan serve
 ```
 
-During development, run `npm run dev` alongside `php artisan serve` for hot reload. To run the feature suite, point `DB_URL` at a disposable database ending in `_test`, run `npm run build` and then `php vendor/bin/phpunit`.
+During development, run `npm run dev` alongside `php artisan serve` for hot reload. To run the feature suite, use PostgreSQL 18 with `pg_trgm` and point `DB_URL` at a disposable database ending in `_test`. Run `npm run build` and then `php vendor/bin/phpunit`.
 
 ## CI
 
-Catalog CI builds the frontend, runs PHPUnit on disposable PostgreSQL, builds the Apache/PHP production image, and tests `/up` on an alternate port, the React shell and assets over HTTPS, and a real PostgreSQL catalog read.
+Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the production Docker image over HTTPS, and Chromium buyer journeys at 375 px and 1280 px. The browser test suite uses the same seeded app and tests that a failed homepage feed leaves other feeds navigable.
 
 ## Render and Neon
 
-1. After Catalog CI passes on `main`, add the Neon production **direct** TLS URI as the GitHub Actions secret `NEON_MIGRATION_DB_URL`. Dispatch **Migrate Neon production** on `main`. Enable `seed_demo` for the first bootstrap. Record the successful run's commit SHA.
-2. Create a Render Free Docker web service linked to `main`. Set the health path to `/up` and disable auto-deploy. Choose the closest region to the Neon database.
-3. Configure `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=<public HTTPS origin>`, a stable `APP_KEY`, `DB_CONNECTION=pgsql`, `DB_URL=<direct Neon TLS URI>`, `SESSION_DRIVER=database`, `SESSION_SECURE_COOKIE=true` and `LOG_CHANNEL=stderr` in Render. Generate the app key locally with `php artisan key:generate --show` and enter it directly in Render.
-4. Deploy the commit from the successful migration run and check `/up`, `/api/catalog`, and the product on the homepage. Free instances can take time to wake up. Apache binds to `0.0.0.0:$PORT`. Run each migration and any explicit demo seed through the migration workflow.
+1. Keep Render auto-deploy off and use `/up` for the health check. Retain the current production environment settings and stable app key.
+2. Set `NEON_MIGRATION_DB_URL` to the direct TLS migration connection and `RENDER_DEPLOY_HOOK_URL` to this service's hook in GitHub Actions secrets.
+3. After Catalog CI passes on `main`, dispatch **Release storefront** on `main`. Enable `seed_demo` for the initial storefront release. Later runs default to schema migration and app deploy.
+4. The workflow applies additive migrations, deploys the tested SHA, and waits for `/api/version` to attest that SHA before checking the live HTTPS routes. Free instances can take time to wake up. Apache binds to `0.0.0.0:$PORT` and startup performs no migrations or seeds.
 
 The demo has no real purchases. Keep connection strings, keys and transcripts outside Git.

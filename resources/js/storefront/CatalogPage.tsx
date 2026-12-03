@@ -1,0 +1,144 @@
+import { ArrowDownUp, ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ProductCard, Status } from './components';
+import { platforms, regions, useApi, type Catalog } from './api';
+
+const sortLabels = {
+  relevance: 'Recommended',
+  featured: 'Featured',
+  'price-asc': 'Price: low to high',
+  'price-desc': 'Price: high to low',
+  title: 'Title A–Z',
+};
+
+function updateFilters(params: URLSearchParams, changes: Record<string, string>) {
+  const next = new URLSearchParams(params);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) next.set(key, value);
+    else next.delete(key);
+  }
+  next.delete('page');
+  return next;
+}
+
+function priceInput(value: string | null) {
+  return value !== null && /^\d+$/.test(value) ? String(Number(value) / 100) : '';
+}
+
+function Filters({ params, onChange }: { params: URLSearchParams; onChange: (params: URLSearchParams) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [error, setError] = useState('');
+  const reset = () => {
+    setError('');
+    onChange(updateFilters(params, { platform: '', region: '', min_price: '', max_price: '' }));
+  };
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const min = String(data.get('min_price') ?? '');
+    const max = String(data.get('max_price') ?? '');
+    if (min !== '' && max !== '' && Number(min) > Number(max)) {
+      setError('Maximum price must be at least the minimum.');
+      return;
+    }
+
+    setError('');
+    onChange(updateFilters(params, {
+      platform: String(data.get('platform') ?? ''),
+      region: String(data.get('region') ?? ''),
+      min_price: min === '' ? '' : String(Math.round(Number(min) * 100)),
+      max_price: max === '' ? '' : String(Math.round(Number(max) * 100)),
+    }));
+    setExpanded(false);
+  }
+
+  return (
+    <aside className="filter-panel">
+      <h2 className="desktop-filter-title"><SlidersHorizontal size={17} aria-hidden="true" /> Filters</h2>
+      <button className="filter-toggle" aria-expanded={expanded} aria-controls="catalog-filters"
+        onClick={() => setExpanded(!expanded)}><SlidersHorizontal size={18} aria-hidden="true" /> Filters
+        <ChevronRight className={expanded ? 'expanded' : ''} size={16} aria-hidden="true" />
+      </button>
+      <form className={expanded ? 'filter-fields open' : 'filter-fields'} id="catalog-filters"
+        key={['platform', 'region', 'min_price', 'max_price'].map((key) => params.get(key) ?? '').join('|')} onSubmit={apply}>
+        <label>Platform
+          <select name="platform" defaultValue={params.get('platform') ?? ''}>
+            <option value="">All platforms</option>
+            {Object.entries(platforms).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label>Activation region
+          <select name="region" defaultValue={params.get('region') ?? ''}>
+            <option value="">All regions</option>
+            {Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <fieldset>
+          <legend>Price in EUR</legend>
+          <div className="price-fields">
+            <label>Min<input name="min_price" type="number" min="0" max="10000" step="0.01"
+              placeholder="0.00" defaultValue={priceInput(params.get('min_price'))} /></label>
+            <label>Max<input name="max_price" type="number" min="0" max="10000" step="0.01"
+              placeholder="Any" defaultValue={priceInput(params.get('max_price'))} /></label>
+          </div>
+        </fieldset>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <button className="button primary" type="submit">Apply filters</button>
+        <button className="reset-button" type="button" onClick={reset}>Clear filters</button>
+      </form>
+    </aside>
+  );
+}
+
+export function CatalogPage() {
+  const [params, setParams] = useSearchParams();
+  const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
+  const query = params.get('q');
+  const clear = () => setParams(new URLSearchParams());
+
+  function pageUrl(page: number) {
+    const next = new URLSearchParams(params);
+    next.set('page', String(page));
+    return { pathname: '/search', search: next.toString() };
+  }
+
+  return (
+    <main id="content" className="wrap page catalog-page">
+      <div className="page-heading">
+        <h1>{query ? 'Search results' : 'Game catalog'}</h1>
+        {query && <p>Games matching “{query}”</p>}
+      </div>
+      <div className="catalog-layout">
+        <Filters params={params} onChange={setParams} />
+        <div className="catalog-results">
+          <div className="results-toolbar">
+            <span aria-live="polite">{state.status === 'ready'
+              ? state.data.pagination.total + (state.data.pagination.total === 1 ? ' game' : ' games')
+              : 'Games'}</span>
+            <label className="sort-control"><ArrowDownUp size={16} aria-hidden="true" />
+              <span className="sr-only">Sort games</span>
+              <select value={params.get('sort') ?? 'relevance'}
+                onChange={(event) => setParams(updateFilters(params, { sort: event.target.value }))}>
+                {Object.entries(sortLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              </select>
+            </label>
+          </div>
+          {state.status === 'loading' && <Status>Loading games…</Status>}
+          {state.status === 'error' && (state.code === 422
+            ? <Status retry={clear} actionLabel="Reset search">Some search settings are invalid. Reset the search to continue.</Status>
+            : <Status retry={retry}>The catalog is temporarily unavailable.</Status>)}
+          {state.status === 'ready' && (state.data.products.length > 0
+            ? <div className="product-grid results-grid">{state.data.products.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+            : <Status retry={clear} actionLabel="Reset search">No games match this search. Try another name or clear the filters.</Status>)}
+          {state.status === 'ready' && state.data.pagination.last_page > 1 && <nav className="pagination" aria-label="Results pages">
+            {state.data.pagination.page > 1 && <Link to={pageUrl(state.data.pagination.page - 1)}>Previous</Link>}
+            <span>Page {state.data.pagination.page} of {state.data.pagination.last_page}</span>
+            {state.data.pagination.page < Math.min(state.data.pagination.last_page, 200) && <Link to={pageUrl(state.data.pagination.page + 1)}>Next</Link>}
+          </nav>}
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -6,4 +6,6 @@
 /public/hot
 /storage/vite.hot
 /.phpunit.cache/
+/test-results/
+/playwright-report/
 /.codex/

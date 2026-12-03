@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Catalog\StorefrontCatalog;
+use App\Http\Requests\CatalogSearch;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class StorefrontController
+{
+    public function search(CatalogSearch $request, StorefrontCatalog $catalog): JsonResponse
+    {
+        $page = $catalog->search($request->validated());
+
+        return response()->json([
+            'products' => $page->items(),
+            'pagination' => [
+                'page' => $page->currentPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+                'last_page' => $page->lastPage(),
+            ],
+        ], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function product(string $slug, Request $request, StorefrontCatalog $catalog): JsonResponse
+    {
+        $product = $catalog->product($slug);
+        abort_if($product === null, 404, 'Product not found.');
+
+        $input = $request->validate(['offer' => ['nullable', 'integer', 'min:1', 'max:9007199254740991']]);
+        $requested = isset($input['offer']) ? (int) $input['offer'] : null;
+        $offers = $catalog->offers($product->id);
+        $available = $offers->where('in_stock', true);
+        $chosen = $requested === null ? null : $available->firstWhere('id', $requested);
+
+        return response()->json([
+            'product' => $product,
+            'offers' => $offers,
+            'selection' => [
+                'offer_id' => ($chosen ?? $available->first())->id ?? null,
+                'requested_offer_unavailable' => $requested !== null && $chosen === null,
+            ],
+        ], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function productPage(string $slug): View
+    {
+        abort_unless(DB::table('products')->where('slug', $slug)->exists(), 404);
+
+        return view('catalog');
+    }
+
+    public function version(): JsonResponse
+    {
+        $sha = config('deployment.sha');
+
+        return response()->json([
+            'sha' => is_string($sha) && preg_match('/\A[a-f0-9]{40}\z/', $sha) ? $sha : null,
+        ], headers: ['Cache-Control' => 'no-store']);
+    }
+}

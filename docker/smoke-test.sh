@@ -24,12 +24,16 @@ trap cleanup EXIT
 export PORT=18765
 export APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 export APP_URL='https://localhost:18443'
+export RELEASE_SHA="${RELEASE_SHA:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
+export RENDER_GIT_COMMIT="$RELEASE_SHA"
 
 docker run --rm --network host --env DB_URL catalog-production php artisan migrate --force
 docker run --rm --network host --env DB_URL catalog-production \
   php artisan db:seed --force --class=DemoProductSeeder
+docker run --rm --network host --env DB_URL catalog-production \
+  php artisan db:seed --force --class=DemoCatalogSeeder
 container=$(docker run --detach --network host --env DB_URL --env PORT --env APP_KEY \
-  --env APP_URL catalog-production)
+  --env APP_URL --env RENDER_GIT_COMMIT catalog-production)
 
 curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 \
   "http://127.0.0.1:$PORT/up" >/dev/null
@@ -73,16 +77,8 @@ https_get() {
     --retry 5 --retry-connrefused --retry-delay 1 "$APP_URL$1"
 }
 
-https_get / >"$workdir/page.html"
-grep -q 'id="catalog-root"' "$workdir/page.html"
-mapfile -t assets < <(grep -oE '(src|href)="/build/assets/[^"]+"' "$workdir/page.html" \
-  | cut -d '"' -f 2 | sort -u)
-test "${#assets[@]}" -ge 2
-for asset in "${assets[@]}"; do
-  test -n "$(https_get "$asset")"
-  echo "HTTPS asset passed: $asset"
-done
-
-https_get /api/catalog | jq -e \
-  '.products | length == 1 and (.[0] | .slug == "signal-drift" and .title == "Signal Drift" and (.id | type == "number"))'
-echo 'Production container read the seeded row from PostgreSQL over HTTPS.'
+https_get /up >/dev/null
+test "$(https_get /art/neon-divide.webp | wc -c)" -gt 1000
+NODE_EXTRA_CA_CERTS="$workdir/cert.pem" PUBLIC_APP_ORIGIN="$APP_URL" RELEASE_TIMEOUT_MS=20000 \
+  node scripts/release.mjs verify
+PLAYWRIGHT_BASE_URL="$APP_URL" PLAYWRIGHT_LOCAL_TLS=true npm run test:browser

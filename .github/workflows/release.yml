@@ -1,0 +1,77 @@
+name: Release storefront
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed_demo:
+        description: Insert missing storefront demo fixtures
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_SHA: ${{ github.sha }}
+  PUBLIC_APP_ORIGIN: https://eneba-internship-2027-ouc5.onrender.com
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Gate release on the tested main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Dispatch the release from main.' >&2
+            exit 1
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$RELEASE_SHA" -f event=push -f status=success --jq .total_count)
+          if [[ "$head" != "$RELEASE_SHA" || ! "$count" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'The selected SHA must be the current main commit with successful Catalog CI.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.23.2'
+      - name: Validate release configuration before production writes
+        env:
+          NEON_MIGRATION_DB_URL: ${{ secrets.NEON_MIGRATION_DB_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: node scripts/release.mjs validate
+      - name: Build the locked image for migrations
+        run: docker build --tag catalog-release .
+      - name: Confirm that main still points to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$RELEASE_SHA" ]]; then
+            echo 'Main advanced during the build. Dispatch the new CI-verified revision.' >&2
+            exit 1
+          fi
+      - name: Migrate Neon and conditionally insert the storefront demo
+        env:
+          DB_URL: ${{ secrets.NEON_MIGRATION_DB_URL }}
+          SEED_DEMO: ${{ inputs.seed_demo }}
+        run: bash scripts/migrate-release.sh
+      - name: Initiate an exact-SHA deploy on Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: node scripts/release.mjs trigger
+      - name: Wait for the deployed SHA and verify public HTTPS
+        run: node scripts/release.mjs verify

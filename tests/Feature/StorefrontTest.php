@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature;
+
+use Database\Seeders\DemoCatalogSeeder;
+use Database\Seeders\DemoProductSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\DatabaseTestCase;
+
+class StorefrontTest extends DatabaseTestCase
+{
+    public function test_stateless_shell_and_public_reads_with_json_errors_for_api_paths(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        config(['deployment.sha' => str_repeat('a', 40)]);
+
+        foreach (['/', '/search?q=neon&platform=steam', '/product/neon-divide?offer=2'] as $path) {
+            $this->get($path)->assertOk()->assertSee('id="catalog-root"', false)->assertHeaderMissing('Set-Cookie');
+        }
+
+        foreach (['/up', '/api/catalog', '/api/homepage', '/api/products', '/api/products/neon-divide',
+            '/api/homepage/blocks/discover/banner', '/api/homepage/blocks/featured/featured', '/api/homepage/blocks/deals/deals'] as $path) {
+            $this->get($path)->assertOk()->assertHeaderMissing('Set-Cookie');
+        }
+
+        $this->getJson('/api/version')->assertOk()->assertHeaderMissing('Set-Cookie')->assertJsonPath('sha', str_repeat('a', 40));
+        $this->assertDatabaseCount('sessions', 0);
+
+        foreach (['/api', '/api/unregistered', '/api/products/missing'] as $path) {
+            $this->get($path, ['Accept' => 'text/html'])->assertNotFound()->assertJsonStructure(['message'])
+                ->assertHeaderMissing('Set-Cookie');
+        }
+        foreach (['/missing', '/product/missing', '/build/assets/missing.js'] as $path) {
+            $this->get($path, ['Accept' => 'text/html'])->assertNotFound()->assertSee('Page not found');
+        }
+    }
+
+    public function test_homepage_order_and_presence_follow_database_edits_and_feeds_are_independent(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        $this->getJson('/api/homepage')->assertJsonPath('blocks.0.type', 'banner')
+            ->assertJsonPath('blocks.1.type', 'featured')->assertJsonPath('blocks.2.type', 'deals');
+
+        DB::table('homepage_blocks')->where('slug', 'deals')->update(['position' => 1]);
+        DB::table('homepage_blocks')->where('slug', 'discover')->update(['enabled' => false]);
+        $this->getJson('/api/homepage')->assertOk()->assertJsonCount(2, 'blocks')
+            ->assertJsonPath('blocks.0.source', '/api/homepage/blocks/deals/deals')
+            ->assertJsonPath('blocks.1.source', '/api/homepage/blocks/featured/featured');
+        $this->getJson('/api/homepage/blocks/discover/banner')->assertNotFound();
+        $this->getJson('/api/homepage/blocks/deals/featured')->assertNotFound();
+        $this->getJson('/api/homepage/blocks/deals/deals')->assertOk()->assertJsonPath('type', 'deals')
+            ->assertJsonStructure(['products' => [['id', 'slug', 'price_cents', 'original_price_cents']]]);
+        $this->getJson('/api/homepage/blocks/featured/featured')->assertOk()->assertJsonPath('type', 'featured');
+    }
+
+    public function test_search_ranks_literal_matches_and_handles_partial_typo_and_literal_wildcards(): void
+    {
+        foreach ([
+            ['witcher-exact', 'Witcher', 0],
+            ['witcher-prefix', 'Witcher Tales', 0],
+            ['witcher-substring', 'The Witcher Adventure', 900],
+            ['stardew', 'Stardew Valley', 0],
+            ['elden', 'Elden Ring', 0],
+            ['literal', '100%_Rating', 0],
+            ['alternative', '100XARating', 900],
+        ] as [$slug, $name, $popularity]) {
+            DB::table('products')->insert([
+                'slug' => $slug, 'title' => $name.' Steam Global', 'game_name' => $name, 'popularity' => $popularity,
+            ]);
+        }
+
+        $this->getJson('/api/products?q=witcher')->assertOk()
+            ->assertJsonPath('products.0.slug', 'witcher-exact')
+            ->assertJsonPath('products.1.slug', 'witcher-prefix')
+            ->assertJsonPath('products.2.slug', 'witcher-substring');
+        $this->getJson('/api/products?q=witchr')->assertOk()->assertJsonFragment(['slug' => 'witcher-exact']);
+        $this->getJson('/api/products?q=stardw+valey')->assertOk()->assertJsonPath('products.0.slug', 'stardew');
+        $this->getJson('/api/products?q=elden')->assertOk()->assertJsonPath('products.0.slug', 'elden');
+        $this->getJson('/api/products?q=zzzz')->assertOk()->assertJsonCount(0, 'products');
+        $this->getJson('/api/products?q=steam')->assertOk()->assertJsonCount(0, 'products');
+        $this->getJson('/api/products?q='.urlencode('%_'))->assertOk()
+            ->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'literal');
+    }
+
+    public function test_catalog_filters_prices_sorts_paginates_and_validates(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+
+        $this->getJson('/api/products?platform=steam&region=europe&min_price=1000&max_price=1900')->assertOk()
+            ->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'hollow-atlas');
+        $this->getJson('/api/products?sort=price-asc&per_page=2&page=1')->assertOk()
+            ->assertJsonPath('products.0.slug', 'verdant-circuit')
+            ->assertJsonPath('products.1.slug', 'dusk-harbor')
+            ->assertJsonPath('pagination.page', 1)->assertJsonPath('pagination.per_page', 2);
+        $this->getJson('/api/products?sort=price-asc&per_page=2&page=2')->assertOk()
+            ->assertJsonPath('products.0.slug', 'neon-divide')->assertJsonPath('pagination.page', 2);
+        $this->getJson('/api/products?sort=price-desc')->assertOk()
+            ->assertJsonPath('products.0.slug', 'frost-relay')->assertJsonFragment(['slug' => 'ember-archive', 'price_cents' => null]);
+
+        $this->get('/api/products?sort=other&region=other&platform=other&per_page=999&page=-1&min_price=500&max_price=3',
+            ['Accept' => 'text/html'])->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort', 'region', 'platform', 'per_page', 'page', 'max_price']);
+    }
+
+    public function test_offer_selection_defaults_to_cheapest_available_and_never_exposes_keys(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        $this->seed(DemoProductSeeder::class);
+
+        $response = $this->getJson('/api/products/neon-divide')->assertOk()
+            ->assertJsonPath('product.price_cents', 1299)
+            ->assertJsonPath('offers.0.in_stock', false)
+            ->assertJsonPath('offers.1.in_stock', true)
+            ->assertJsonMissingPath('offers.1.code')->assertJsonMissingPath('offers.1.keys');
+        $cheapest = $response->json('offers.1.id');
+        $alternative = $response->json('offers.2.id');
+        $soldOut = $response->json('offers.0.id');
+        $response->assertJsonPath('selection.offer_id', $cheapest);
+
+        $this->getJson("/api/products/neon-divide?offer=$alternative")->assertOk()
+            ->assertJsonPath('selection.offer_id', $alternative)
+            ->assertJsonPath('selection.requested_offer_unavailable', false);
+        $this->getJson("/api/products/neon-divide?offer=$soldOut")->assertOk()
+            ->assertJsonPath('selection.offer_id', $cheapest)
+            ->assertJsonPath('selection.requested_offer_unavailable', true);
+        $this->get('/api/products/neon-divide?offer=invalid', ['Accept' => 'text/html'])
+            ->assertUnprocessable()->assertJsonValidationErrors('offer');
+        $this->getJson('/api/products/ember-archive')->assertOk()->assertJsonPath('selection.offer_id', null)
+            ->assertJsonPath('product.has_offers', true)->assertJsonPath('product.price_cents', null);
+        $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.has_offers', false)
+            ->assertJsonCount(0, 'offers');
+    }
+
+    public function test_seeding_preserves_a_legacy_edit_and_does_not_restore_retired_inventory(): void
+    {
+        $this->seed(DemoProductSeeder::class);
+        DB::table('products')->where('slug', DemoProductSeeder::SLUG)->update(['title' => 'Edited legacy title']);
+        $this->seed(DemoCatalogSeeder::class);
+
+        $product = DB::table('products')->where('slug', 'neon-divide');
+        $homepageBlock = DB::table('homepage_blocks')->where('slug', 'deals');
+        $offer = DB::table('offers')->where('product_id', $product->value('id'))->where('price_cents', 1299);
+        $keys = DB::table('digital_keys')->where('offer_id', $offer->value('id'));
+        $keyCount = $keys->count();
+        $keys->update(['revoked_at' => now()]);
+        $offer->update(['price_cents' => 1399]);
+        $homepageBlock->update(['enabled' => false]);
+        $this->seed(DemoCatalogSeeder::class);
+
+        $this->assertSame($keyCount, $keys->count());
+        $this->assertSame(0, $keys->whereNull('revoked_at')->count());
+        $this->assertFalse($homepageBlock->value('enabled'));
+        $this->assertDatabaseHas('offers', ['product_id' => $product->value('id'), 'price_cents' => 1399]);
+        $this->getJson('/api/products/neon-divide')->assertOk()->assertJsonPath('product.price_cents', 1499);
+        $this->getJson('/api/catalog')->assertOk()->assertJsonFragment(['slug' => DemoProductSeeder::SLUG, 'title' => 'Edited legacy title']);
+        $this->getJson('/api/products')->assertOk()->assertJsonMissing(['slug' => DemoProductSeeder::SLUG]);
+    }
+}
