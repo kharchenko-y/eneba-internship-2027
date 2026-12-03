@@ -79,7 +79,39 @@ https_get() {
 
 https_get /up >/dev/null
 test "$(https_get /art/neon-divide.webp | wc -c)" -gt 1000
+test "$(https_get /art/orbit-wreckers.webp | wc -c)" -gt 1000
+test "$(https_get /favicon.ico | wc -c)" -gt 100
+
+check_headers() {
+  local path=$1 expected=$2 headers
+  headers=$(curl --silent --show-error --cacert "$workdir/cert.pem" -D - -o /dev/null "$APP_URL$path")
+  grep -Ei "^HTTP/[0-9.]+ $expected " <<<"$headers" >/dev/null
+  grep -Ei '^X-Frame-Options: DENY[[:space:]]*$' <<<"$headers" >/dev/null
+  grep -Ei '^X-Content-Type-Options: nosniff[[:space:]]*$' <<<"$headers" >/dev/null
+  grep -Ei '^Referrer-Policy: strict-origin-when-cross-origin[[:space:]]*$' <<<"$headers" >/dev/null
+  if grep -Ei '^Set-Cookie:' <<<"$headers" >/dev/null; then
+    echo "Unexpected cookie on $path" >&2
+    return 1
+  fi
+}
+
+check_headers / 200
+check_headers /api/products 200
+check_headers /art/orbit-wreckers.webp 200
+check_headers /favicon.ico 200
+check_headers /api/nonexistent 404
+
 NODE_EXTRA_CA_CERTS="$workdir/cert.pem" PUBLIC_APP_ORIGIN="$APP_URL" RELEASE_TIMEOUT_MS=20000 \
   node scripts/release.mjs verify
 PLAYWRIGHT_BASE_URL="$APP_URL" PLAYWRIGHT_LOCAL_TLS=true npm run test:browser
 node tests/checkout-concurrency.mjs
+
+for job in first second; do
+  docker run --rm --network host --env DB_URL catalog-production \
+    php artisan demo:restock ci-concurrent >"$workdir/restock-$job.log" &
+  if [[ "$job" == first ]]; then first_pid=$!; else second_pid=$!; fi
+done
+wait "$first_pid"
+wait "$second_pid"
+test "$(sort "$workdir"/restock-*.log)" = $'Demo stock batch ci-concurrent added 0 keys.\nDemo stock batch ci-concurrent added 460 keys.'
+echo 'Concurrent demo restock passed: 460 new keys, one batch.'

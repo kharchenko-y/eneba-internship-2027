@@ -16,7 +16,7 @@ function History() {
   );
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <div className="page-heading"><h1>Order history</h1></div>
       {state.status === 'loading' && <Status>Loading your orders…</Status>}
       {state.status === 'error' && <Status retry={retry}>Your orders could not be loaded.</Status>}
@@ -76,7 +76,7 @@ function Receipt() {
   const { state, retry } = useApi<{ order: OrderReceipt }>('/api/orders/' + encodeURIComponent(order));
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <Link to="/orders" className="text-link back-link"><ArrowLeft size={17} aria-hidden="true" /> Back to orders</Link>
       <div className="page-heading"><h1>{state.status === 'ready' ? 'Order #' + state.data.order.id : 'Order details'}</h1></div>
       {state.status === 'loading' && <Status>Loading the order…</Status>}

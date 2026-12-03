@@ -10,6 +10,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(page.getByRole('region', { name: 'Featured games' }).getByRole('heading', { name: 'Neon Divide' })).toBeVisible();
     await page.getByRole('link', { name: 'Explore the catalog' }).click();
     await expect(page.getByRole('heading', { name: 'Game catalog' })).toBeVisible();
+    await expect(page.getByRole('main')).toBeFocused();
 
     if (viewport.width === 375) await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('Platform', { exact: true }).selectOption('steam');
@@ -17,12 +18,14 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await page.getByLabel('Max', { exact: true }).fill('15');
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page).toHaveURL(/platform=steam&region=global&max_price=1500/);
+    await expect(page.getByRole('group', { name: 'Applied filters' })).toContainText('Steam');
     await expect(page.getByRole('heading', { name: 'Hollow Atlas' })).toHaveCount(0);
     await page.getByLabel('Sort games').selectOption('price-asc');
     const search = page.getByRole('searchbox', { name: 'Search games' });
     await search.fill('neon ');
     await expect(page).toHaveURL(/q=neon(?:&|$)/);
     await expect(search).toHaveValue('neon ');
+    await expect(search).toBeFocused();
     await search.press('End');
     await search.pressSequentially('divid');
     await expect(page).toHaveURL(/q=neon\+divid/);
@@ -31,21 +34,38 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(page.getByRole('heading', { name: 'Neon Divide' })).toBeVisible();
     const cheapest = page.getByRole('radio', { name: /Afterglow Games/ });
     const alternative = page.getByRole('radio', { name: /Moonbase Keys/ });
+    await expect(page.getByRole('main')).toBeFocused();
     await expect(cheapest).toBeChecked();
     await expect(page.getByRole('radio', { name: /Pixel Harbor.*Sold out/ })).toBeDisabled();
-    await alternative.click();
+    if (viewport.width === 375) {
+      const offers = await page.getByRole('region', { name: 'Seller offers' }).boundingBox();
+      const add = await page.getByRole('button', { name: 'Add to cart' }).boundingBox();
+      expect(offers.y + offers.height).toBeLessThan(add.y);
+    }
+    await cheapest.focus();
+    await cheapest.press('ArrowDown');
     await expect(page).toHaveURL(/\/product\/neon-divide\?offer=\d+/);
     await expect(alternative).toBeChecked();
+    await expect(alternative).toBeFocused();
     await page.reload();
     await expect(alternative).toBeChecked();
-    await page.goBack();
-    await expect(cheapest).toBeChecked();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible();
     await expect(page.getByRole('searchbox', { name: 'Search games' })).toHaveValue('neon divid');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
 }
+
+test('platform shortcuts open a real catalog filter and clearing it follows URL history', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Shop by platform' }).getByRole('link', { name: 'GOG', exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?platform=gog$/);
+  await expect(page.getByRole('group', { name: 'Applied filters' })).toContainText('GOG');
+  await page.getByRole('button', { name: 'Remove filter: GOG' }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Remove filter: GOG' })).toBeVisible();
+});
 
 test('a failed deals feed does not disable featured games, navigation or the banner', async ({ page }) => {
   await page.route('**/api/homepage/blocks/deals/deals', (route) => route.fulfill({ status: 503, json: { message: 'Fixture failure' } }));

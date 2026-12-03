@@ -82,25 +82,30 @@ class StorefrontTest extends DatabaseTestCase
             ->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'literal');
 
         $this->seed(DemoCatalogSeeder::class);
-        foreach (['verdent' => 'verdant-circuit', 'nein' => 'neon-divide', 'neno' => 'neon-divide'] as $misspelling => $slug) {
+        foreach (['verdent' => 'verdant-circuit', 'nein' => 'neon-divide', 'neno' => 'neon-divide',
+            'nein+divde' => 'neon-divide', 'neon+divid' => 'neon-divide'] as $misspelling => $slug) {
             $this->getJson('/api/products?q='.$misspelling)->assertOk()->assertJsonPath('products.0.slug', $slug);
         }
+        $this->getJson('/api/products?q=nein+divde')->assertOk()->assertJsonCount(1, 'products');
+        $this->getJson('/api/products?q=nein+snowfall')->assertOk()->assertJsonCount(0, 'products');
     }
 
     public function test_catalog_filters_prices_sorts_paginates_and_validates(): void
     {
         $this->seed(DemoCatalogSeeder::class);
 
-        $this->getJson('/api/products?platform=steam&region=europe&min_price=1000&max_price=1900')->assertOk()
+        $this->getJson('/api/products')->assertOk()->assertJsonPath('pagination.total', 24);
+        $this->getJson('/api/products?platform=steam&region=europe&min_price=1700&max_price=1900')->assertOk()
             ->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'hollow-atlas');
         $this->getJson('/api/products?sort=price-asc&per_page=2&page=1')->assertOk()
-            ->assertJsonPath('products.0.slug', 'verdant-circuit')
-            ->assertJsonPath('products.1.slug', 'dusk-harbor')
+            ->assertJsonPath('products.0.slug', 'paper-summit')
+            ->assertJsonPath('products.1.slug', 'winter-post')
             ->assertJsonPath('pagination.page', 1)->assertJsonPath('pagination.per_page', 2);
         $this->getJson('/api/products?sort=price-asc&per_page=2&page=2')->assertOk()
-            ->assertJsonPath('products.0.slug', 'neon-divide')->assertJsonPath('pagination.page', 2);
-        $this->getJson('/api/products?sort=price-desc')->assertOk()
-            ->assertJsonPath('products.0.slug', 'frost-relay')->assertJsonFragment(['slug' => 'ember-archive', 'price_cents' => null]);
+            ->assertJsonPath('products.0.slug', 'clockwork-apiary')->assertJsonPath('pagination.page', 2);
+        $this->getJson('/api/products?sort=price-desc')->assertOk()->assertJsonPath('products.0.slug', 'cinder-bastion');
+        $this->getJson('/api/products?sort=price-desc&page=2')->assertOk()
+            ->assertJsonPath('products.11.slug', 'ember-archive')->assertJsonPath('products.11.price_cents', null);
 
         $this->get('/api/products?sort=other&region=other&platform=other&per_page=999&page=-1&min_price=500&max_price=3',
             ['Accept' => 'text/html'])->assertUnprocessable()
@@ -111,6 +116,7 @@ class StorefrontTest extends DatabaseTestCase
     {
         $this->seed(DemoCatalogSeeder::class);
         $this->seed(DemoProductSeeder::class);
+        DB::table('products')->where('slug', DemoProductSeeder::SLUG)->update(['title' => 'Signal Drift Persistence Check']);
 
         $response = $this->getJson('/api/products/neon-divide')->assertOk()
             ->assertJsonPath('product.price_cents', 1299)
@@ -132,7 +138,8 @@ class StorefrontTest extends DatabaseTestCase
             ->assertUnprocessable()->assertJsonValidationErrors('offer');
         $this->getJson('/api/products/ember-archive')->assertOk()->assertJsonPath('selection.offer_id', null)
             ->assertJsonPath('product.has_offers', true)->assertJsonPath('product.price_cents', null);
-        $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.has_offers', false)
+        $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.title', 'Signal Drift')
+            ->assertJsonPath('product.has_offers', false)
             ->assertJsonCount(0, 'offers');
     }
 

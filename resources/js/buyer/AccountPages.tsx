@@ -48,7 +48,7 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main id="content" className="wrap page account-page">
+    <main id="content" tabIndex={-1} className="wrap page account-page">
       <section className="buyer-panel account-panel">
         <h1>{register ? 'Create account' : 'Sign in'}</h1>
         <p>{register ? 'Create an account to receive demo keys and see your orders.' : 'Access your orders and demo keys.'}</p>
@@ -81,7 +81,7 @@ export function BuyerOnly({ heading, children }: { heading: string; children: (b
   if (auth.session?.user) return children(auth.session.user);
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <div className="page-heading"><h1>{heading}</h1></div>
       {auth.loading ? <Status>Checking your account…</Status> : auth.unavailable
         ? <Status retry={() => void auth.refresh().catch(() => undefined)}>Your session could not be reached.</Status>

@@ -18,7 +18,7 @@ export function CartPage() {
   const total = cart.items.reduce((cost, item) => cost + item.price_cents, 0);
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <div className="page-heading"><h1>Your cart</h1></div>
       {cart.items.length === 0 ? <div className="buyer-panel login-prompt">
         <p>Your cart is empty.</p><Link className="button primary" to="/search">Explore the catalog <ArrowRight size={17} aria-hidden="true" /></Link>
@@ -159,10 +159,28 @@ function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
   }
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <Link to="/cart" className="text-link back-link"><ArrowLeft size={17} aria-hidden="true" /> Back to cart</Link>
       <div className="page-heading"><h1>Checkout</h1><p>This is a demo. No payment details or real money are used.</p></div>
-      <div className="buyer-layout">
+      <div className="buyer-layout checkout-layout">
+        <aside className="buyer-panel cart-summary" aria-labelledby="checkout-summary">
+          <h2 id="checkout-summary">Order summary</h2>
+          <ul className="summary-lines">
+            {(attempt?.items ?? cart.items).map((item) => {
+              const line = cart.items.find((entry) => entry.offer_id === item.offer_id);
+              return <li key={item.offer_id}>
+                <div>
+                  <strong>{line?.title ?? 'Offer ' + item.offer_id}</strong>
+                  {line && <small className="buyer-muted">{[
+                    line.seller, line.platform && platforms[line.platform], line.region && regions[line.region],
+                  ].filter(Boolean).join(' · ')}</small>}
+                </div>
+                <span>{money(item.price_cents)}</span>
+              </li>;
+            })}
+          </ul>
+          <div className="summary-total"><span>Total</span><strong>{money(total)}</strong></div>
+        </aside>
         <section className="buyer-panel payment-panel">
           <h2>{attempt ? 'Pending confirmation' : 'Simulated payment'}</h2>
           {message && <p role="alert" className="inline-error">{message}</p>}
@@ -185,16 +203,6 @@ function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
             </div>
           </>}
         </section>
-        <aside className="buyer-panel cart-summary">
-          <h2>Order summary</h2>
-          <ul className="summary-lines">
-            {(attempt?.items ?? cart.items).map((item) => <li key={item.offer_id}>
-              <span>{cart.items.find((line) => line.offer_id === item.offer_id)?.title ?? 'Offer ' + item.offer_id}</span>
-              <span>{money(item.price_cents)}</span>
-            </li>)}
-          </ul>
-          <div className="summary-total"><span>Total</span><strong>{money(total)}</strong></div>
-        </aside>
       </div>
     </main>
   );

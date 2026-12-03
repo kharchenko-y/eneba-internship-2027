@@ -1,6 +1,6 @@
 import { ArrowRight, Gamepad2, ImageOff, LogOut, ReceiptText, Search, ShoppingCart, UserRound } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { requestMessage } from '../buyer/client';
 import { useAuth, useCart } from '../buyer/state';
 import { money, platforms, regions, type Listing, type Offer } from './api';
@@ -67,10 +67,6 @@ export function Header() {
           <span className="brand-mark" aria-hidden="true"><Gamepad2 size={21} strokeWidth={2.2} /></span>
           <span>Night<span className="brand-accent"> Arcade</span></span>
         </Link>
-        <nav className="nav-links" aria-label="Main navigation">
-          <NavLink end to="/">Home</NavLink>
-          <NavLink to="/search">Catalog</NavLink>
-        </nav>
         <form className="header-search" role="search" onSubmit={search}>
           <label className="sr-only" htmlFor="game-search">Search games</label>
           <input id="game-search" type="search" value={draft} maxLength={100}
@@ -78,7 +74,7 @@ export function Header() {
           <button type="submit" aria-label="Submit search"><Search size={18} aria-hidden="true" /></button>
         </form>
         <nav className="buyer-actions" aria-label="Buyer navigation">
-          <Link to="/cart" className="action-link" aria-label={'Cart, ' + cart.items.length + ' offers'}>
+          <Link to="/cart" className="action-link" aria-label={`Cart, ${cart.items.length} ${cart.items.length === 1 ? 'offer' : 'offers'}`}>
             <ShoppingCart size={18} aria-hidden="true" /><span className="cart-count">{cart.items.length}</span>
           </Link>
           {auth.session?.user ? <>
@@ -92,6 +88,12 @@ export function Header() {
         </nav>
         {sessionMessage && <p className="inline-error header-message" role="alert">{sessionMessage}</p>}
       </div>
+      <nav className="platform-nav wrap" aria-label="Shop by platform">
+        <Link to="/search" aria-current={catalog && !params.get('platform') ? 'page' : undefined}>All games</Link>
+        {Object.entries(platforms).map(([id, name]) =>
+          <Link key={id} to={'/search?platform=' + id}
+            aria-current={catalog && params.get('platform') === id ? 'page' : undefined}>{name}</Link>)}
+      </nav>
     </header>
   );
 }
@@ -121,19 +123,25 @@ export function ProductCard({ product }: { product: Listing }) {
       <Link to={'/product/' + encodeURIComponent(product.slug)} className="card-link">
         <div className="card-art"><LocalImage path={product.cover_path} /></div>
         <div className="card-content">
-          <Tags product={product} />
           <h3>{product.title}</h3>
+          <Tags product={product} />
           <div className="card-price">
             {product.price_cents === null
               ? <span className="stock-label">{product.has_offers ? 'Sold out' : 'No offers yet'}</span>
-              : <><strong>{money(product.price_cents)}</strong>
-                {product.original_price_cents !== null && <del>{money(product.original_price_cents)}</del>}</>}
+              : <Price current={product.price_cents} original={product.original_price_cents} />}
             <ArrowRight className="card-arrow" size={17} aria-hidden="true" />
           </div>
         </div>
       </Link>
     </article>
   );
+}
+
+function Price({ current, original }: { current: number; original: number | null }) {
+  return <>
+    <strong><span className="sr-only">Current price </span>{money(current)}</strong>
+    {original !== null && <del><span className="sr-only">Original price </span>{money(original)}</del>}
+  </>;
 }
 
 export function OfferRow({ offer, selected, onSelect }: {
@@ -146,11 +154,10 @@ export function OfferRow({ offer, selected, onSelect }: {
       <input type="radio" name="offer" checked={selected} disabled={!offer.in_stock} onChange={onSelect} />
       <span className="offer-seller">
         <strong>{offer.seller}</strong>
-        <small>{(offer.rating_basis_points / 100).toFixed(1)}% positive{!offer.in_stock && ' · Sold out'}</small>
+        <small>{(offer.rating_basis_points / 100).toFixed(1)}% positive · {offer.in_stock ? 'In stock' : 'Sold out'}</small>
       </span>
       <span className="offer-price">
-        {offer.original_price_cents !== null && <del>{money(offer.original_price_cents)}</del>}
-        <strong>{money(offer.price_cents)}</strong>
+        <Price current={offer.price_cents} original={offer.original_price_cents} />
       </span>
     </label>
   );

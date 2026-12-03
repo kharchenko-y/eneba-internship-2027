@@ -51,9 +51,9 @@ const sections: Record<Block['type'], ComponentType<{ block: Block }>> = {
 export function HomePage() {
   const { state, retry } = useApi<{ blocks: Block[] }>('/api/homepage');
 
-  if (state.status === 'loading') return <main id="content" className="wrap page"><Status>Loading the homepage…</Status></main>;
+  if (state.status === 'loading') return <main id="content" tabIndex={-1} className="wrap page"><Status>Loading the homepage…</Status></main>;
   if (state.status === 'error') return (
-    <main id="content" className="wrap page">
+    <main id="content" tabIndex={-1} className="wrap page">
       <h1>Discover games</h1>
       <Status retry={retry}>The homepage is temporarily unavailable.</Status>
       <Link className="button primary" to="/search">Browse catalog <ArrowRight size={18} aria-hidden="true" /></Link>
@@ -61,7 +61,7 @@ export function HomePage() {
   );
 
   return (
-    <main id="content" className="wrap home page">
+    <main id="content" tabIndex={-1} className="wrap home page">
       {!state.data.blocks.some((block) => block.type === 'banner') && <h1>Discover games</h1>}
       {state.data.blocks.map((block) => {
         const Section = sections[block.type];

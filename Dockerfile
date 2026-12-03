@@ -55,6 +55,6 @@ COPY --from=production-build /app /app
 COPY docker/ports.conf /etc/apache2/ports.conf
 COPY docker/catalog.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/workers.conf /etc/apache2/conf-enabled/storefront-workers.conf
-RUN chown -R www-data:www-data storage bootstrap/cache
+RUN a2enmod headers && chown -R www-data:www-data storage bootstrap/cache
 EXPOSE 10000
 CMD ["apache2-foreground"]

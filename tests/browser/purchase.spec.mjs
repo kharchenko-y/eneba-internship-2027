@@ -4,11 +4,16 @@ import { expect, test } from '@playwright/test';
 test('a buyer recovers a confirmed purchase, receives a key and returns to their order history', async ({ browser, page }) => {
   const email = `buyer-${randomUUID()}@example.com`;
   const password = 'browser-demo-password';
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/product/dusk-harbor');
-  await page.getByRole('button', { name: 'Add to cart' }).click();
-  await page.getByRole('link', { name: 'View cart' }).click();
+  await page.getByRole('radio', { name: /Afterglow Games/ }).press('Space');
+  await page.getByRole('button', { name: 'Add to cart' }).press('Enter');
+  await page.getByRole('link', { name: 'View cart' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
-  await page.getByRole('link', { name: 'Review checkout' }).click();
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('article')).toContainText('Afterglow Games');
+  await page.getByRole('link', { name: 'Review checkout' }).press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
   await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
   await page.getByRole('link', { name: 'Create account' }).click();
   await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
@@ -20,6 +25,8 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByRole('complementary', { name: 'Order summary' }))
+    .toContainText('Afterglow Games · PlayStation · North America');
   const displaced = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     await displaced.addCookies([anonymous]);
@@ -31,7 +38,7 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
 
   await page.getByRole('button', { name: 'Decline demo payment' }).click();
   await expect(page.getByRole('alert')).toHaveText('The simulated payment was declined.');
-  await expect(page.getByRole('link', { name: 'Cart, 1 offers' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cart, 1 offer' })).toBeVisible();
   const confirmations = [];
   await page.route('**/api/checkout', async (route) => {
     confirmations.push(route.request().postDataJSON());
@@ -53,10 +60,12 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   expect(confirmations[0]).toEqual(confirmations[1]);
   const receipt = page.url();
   await expect(page.locator('code')).toHaveText(/^DEMO-/);
+  await expect(page.getByRole('main')).toContainText('Afterglow Games');
   await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Back to orders' }).click();
+  await page.getByRole('link', { name: 'Back to orders' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
+  await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Sign in' })).toBeVisible();

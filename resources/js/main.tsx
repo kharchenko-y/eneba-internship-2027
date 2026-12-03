@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import '@fontsource-variable/dm-sans/wght.css';
@@ -15,8 +15,12 @@ import './catalog.css';
 
 function App() {
   const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
   useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
     window.scrollTo(0, 0);
+    document.getElementById('content')?.focus({ preventScroll: true });
   }, [pathname]);
 
   return (

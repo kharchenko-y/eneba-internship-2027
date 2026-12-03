@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Catalog\DemoStock;
 use App\Models\User;
 use Database\Seeders\DemoCatalogSeeder;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,57 @@ use Tests\DatabaseTestCase;
 
 class BuyerTest extends DatabaseTestCase
 {
+    public function test_login_throttle_separates_forwarded_clients_in_the_test_ingress(): void
+    {
+        $credentials = ['email' => 'throttle@example.com', 'password' => 'invalid-test-password'];
+        $first = ['X-Forwarded-For' => '192.0.2.10', 'X-Forwarded-Proto' => 'https'];
+        $second = ['X-Forwarded-For' => '192.0.2.11', 'X-Forwarded-Proto' => 'https'];
+
+        for ($count = 0; $count < 5; $count++) {
+            $this->postJson('/api/login', $credentials, $first)->assertUnprocessable();
+        }
+        $this->postJson('/api/login', $credentials, $first)->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->postJson('/api/login', $credentials, $second)->assertUnprocessable();
+    }
+
+    public function test_named_restock_replays_without_changing_a_sold_key_and_owned_receipt(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        $buyer = $this->buyer('restock');
+        $this->actingAs($buyer);
+        $offer = $this->offer('orbit-wreckers', 2599);
+        $eligible = DemoStock::initializedOffers();
+        $this->assertCount(46, $eligible);
+        $this->assertDatabaseCount('digital_keys', 492);
+        $this->assertDatabaseHas('digital_keys', ['seed_ref' => 'neon-divide:afterglow:1']);
+        $this->assertArrayNotHasKey('ember-archive:moonbase', $eligible);
+        $this->assertArrayNotHasKey('neon-divide:pixel-harbor', $eligible);
+        $this->assertSame(10, DB::table('digital_keys')->where('offer_id', $offer['offer_id'])->count());
+
+        $this->artisan('demo:restock', ['batch' => 'invalid_batch'])->assertExitCode(2);
+        $this->artisan('demo:restock', ['batch' => 'review-stock'])->expectsOutput('Demo stock batch review-stock added 460 keys.')
+            ->assertSuccessful();
+        $this->assertDatabaseCount('digital_keys', 952);
+        DB::table('digital_keys')->where('offer_id', $offer['offer_id'])
+            ->where('seed_ref', 'like', 'restock:catalog-polish-v1:%')->update(['revoked_at' => now()]);
+
+        $receipt = $this->postJson('/api/checkout', [
+            'request_id' => (string) Str::uuid(), 'simulation' => 'approve', 'items' => [$offer],
+        ], ['X-Buyer-ID' => (string) $buyer->id])->assertCreated()->json('order');
+        $key = DB::table('order_items')->where('order_id', $receipt['id'])->value('digital_key_id');
+        $this->assertStringStartsWith('restock:review-stock:', DB::table('digital_keys')->where('id', $key)->value('seed_ref'));
+
+        $this->artisan('demo:restock', ['batch' => 'review-stock'])->expectsOutput('Demo stock batch review-stock added 0 keys.')
+            ->assertSuccessful();
+        $this->seed(DemoCatalogSeeder::class);
+        $this->assertDatabaseCount('digital_keys', 952);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('order_items', 1);
+        $this->assertDatabaseHas('order_items', ['order_id' => $receipt['id'], 'digital_key_id' => $key]);
+        $this->getJson('/api/orders/'.$receipt['id'])->assertOk()->assertJsonPath('order', $receipt)
+            ->assertHeader('Cache-Control', 'no-store, private');
+    }
+
     public function test_buyer_registration_login_logout_and_protected_access(): void
     {
         $this->get('/api/orders', ['Accept' => 'text/html'])->assertUnauthorized()->assertJsonStructure(['message']);
