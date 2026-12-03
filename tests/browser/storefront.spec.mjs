@@ -28,8 +28,9 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     const alternative = page.getByRole('radio', { name: /Moonbase Keys/ });
     await expect(cheapest).toBeChecked();
     await expect(page.getByRole('radio', { name: /Pixel Harbor.*Sold out/ })).toBeDisabled();
-    await alternative.check();
+    await alternative.click();
     await expect(page).toHaveURL(/\/product\/neon-divide\?offer=\d+/);
+    await expect(alternative).toBeChecked();
     await page.reload();
     await expect(alternative).toBeChecked();
     await page.goBack();
