@@ -1,0 +1,26 @@
+{
+  "name": "night-arcade-catalog",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.23.x",
+    "npm": "10.9.x"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "laravel-vite-plugin": "3.2.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}
