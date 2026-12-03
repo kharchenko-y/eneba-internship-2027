@@ -81,3 +81,33 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('a stale cart requires price acceptance and blocks a sold-out offer on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  let inStock = true;
+  await page.route(/\/api\/cart\?offers/, async (route) => {
+    const response = await route.fetch();
+    const quote = await response.json();
+    for (const item of quote.items) {
+      item.price_cents = 399;
+      item.in_stock = inStock;
+    }
+    await route.fulfill({ json: quote });
+  });
+
+  await page.goto('/product/paper-summit');
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('link', { name: 'View cart' }).click();
+  await expect(page.getByRole('button', { name: 'Review checkout' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Accept new price €3.99' }).click();
+  await expect(page.getByRole('link', { name: 'Review checkout' })).toBeVisible();
+  await expect(page.getByRole('complementary')).toContainText('€3.99');
+
+  inStock = false;
+  await page.reload();
+  await expect(page.getByText('Sold out', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review checkout' })).toBeDisabled();
+  await page.getByRole('button', { name: /Remove Paper Summit/ }).click();
+  await expect(page.getByText('Your cart is empty.')).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
+});

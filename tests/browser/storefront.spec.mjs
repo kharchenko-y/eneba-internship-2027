@@ -67,6 +67,19 @@ test('platform shortcuts open a real catalog filter and clearing it follows URL 
   await expect(page.getByRole('button', { name: 'Remove filter: GOG' })).toBeVisible();
 });
 
+test('an unavailable shared offer selects a valid seller and a sold-out product cannot be added', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/product/neon-divide?offer=999999999');
+  await expect(page.getByText(/The shared offer is unavailable/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Afterglow Games/ })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Add to cart' })).toBeEnabled();
+
+  await page.goto('/product/ember-archive');
+  await expect(page.getByText('All offers are sold out.')).toBeVisible();
+  await expect(page.getByRole('radio')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add to cart' })).toHaveCount(0);
+});
+
 test('a failed deals feed does not disable featured games, navigation or the banner', async ({ page }) => {
   await page.route('**/api/homepage/blocks/deals/deals', (route) => route.fulfill({ status: 503, json: { message: 'Fixture failure' } }));
   await page.goto('/');

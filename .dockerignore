@@ -10,6 +10,7 @@ bootstrap/cache/*.php
 !database/**
 !public/
 !public/index.php
+!public/favicon.ico
 !public/art/
 !public/art/**
 !resources/

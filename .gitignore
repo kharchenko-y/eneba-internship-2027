@@ -9,3 +9,7 @@
 /test-results/
 /playwright-report/
 /.codex/
+/.claude/
+/ai-logs/
+/planning/
+/reviews/

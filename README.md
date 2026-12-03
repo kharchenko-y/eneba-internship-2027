@@ -4,13 +4,28 @@ An indie game marketplace for the Eneba internship assignment. Laravel serves th
 
 ## Try the demo
 
-Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/), choose a platform or search for Neon Divide, and compare seller offers on its product page. Add one to your cart, create a demo account and review checkout. Try declining first, then approve to see your demo key and revisit it from Orders. Use a throwaway email address and a password you use only for this demo.
+Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/) or follow the local setup below to try this revision. The first public request can take a moment while the free Render instance wakes up.
 
-The demo sells one key per selected offer per order and uses EUR throughout. Payments and keys are simulated. The scope is a buyer storefront with seeded sellers. Checkout uses a PostgreSQL transaction to assign keys and return the same receipt when a buyer retries the same confirmation.
+1. Browse the homepage or search for Neon Divide. In this revision, a platform shortcut opens a filtered catalog and `nein divde` also finds Neon Divide.
+2. On the product page, compare seller prices, ratings and availability. Choose an available seller and add the offer to your cart. The selected offer is shareable from the product URL. On a phone, the seller list comes before Add to cart.
+3. Review the cart and sign in or register with a throwaway email address and a demo-only password. Checkout shows the chosen seller, platform, activation region and total.
+4. Decline the simulated payment to see the recoverable error, then approve it. Open Orders to revisit the receipt and copy the demo key. Ember Archive demonstrates the sold-out state.
+
+## Architecture
+
+- **Storefront.** Laravel serves React and TypeScript from the same origin. Public REST routes for catalog, homepage, offers and quotes stay stateless. Homepage blocks load independent PostgreSQL feeds so one unavailable section leaves the others usable. Search ranks exact, prefix and substring matches ahead of bounded spelling recovery. Filters and pagination live in the URL.
+- **Accounts.** Laravel uses PostgreSQL-backed cookie sessions and CSRF protection for buyer operations. Checkout requires an authenticated buyer. Order history and receipts are scoped to that buyer, and receipt responses carrying keys use `Cache-Control: no-store, private`.
+- **Inventory and checkout.** A product has seller offers, and each offer has a pool of keys. Checkout claims a buyer-scoped request ID, locks the offers in a stable order and checks current price and stock inside one PostgreSQL transaction. Unique order-item constraints prevent a key from being assigned twice. A retry of the same confirmation returns the existing receipt. The order item stores the purchase-time title, seller, price and compatibility details.
+
+## Scope decisions
+
+The focus is the full buyer journey. Seeded sellers and fictional games make seller comparison, regional compatibility and low stock testable without running a seller portal. The demo uses EUR and one key per selected offer per order. A simulated provider makes decline and retry reproducible without payment credentials or real money.
+
+The browser stores the cart locally, so it follows the browser rather than the account. Checkout validates price and stock against PostgreSQL. There are no pre-payment stock reservations. A competing purchase can sell the last key before confirmation, in which case the buyer returns to the cart. Session and order data persist in PostgreSQL across deployments.
 
 ## Local development
 
-Use PHP 8.4 with `pdo_pgsql`, Composer 2.11, Node 22.23 and npm 10.9. Create a local PostgreSQL database, copy `.env.example` to `.env` and set its `DB_URL`. Keep the local demo and test databases separate.
+Use PHP 8.4 with `pdo_pgsql` and `mbstring`, Composer 2.11, Node 22.23, npm 10.9 and PostgreSQL 18. Create a local demo database such as `catalog` and a separate disposable `catalog_test` database. The database role running migrations needs permission to install `pg_trgm` and `fuzzystrmatch`. Copy `.env.example` to `.env` and set `DB_URL` to your local demo connection.
 
 ```sh
 composer install
@@ -23,11 +38,15 @@ npm run build
 php artisan serve
 ```
 
-During development, run `npm run dev` alongside `php artisan serve` for hot reload. To run the feature suite, use PostgreSQL 18 with `pg_trgm` and point `DB_URL` at a disposable database ending in `_test`. Run `npm run build` and then `php vendor/bin/phpunit`.
+Visit `http://127.0.0.1:8000`. During development, run `npm run dev` alongside `php artisan serve` for hot reload.
+
+Run `npm run test:release` for release-script tests. For the Laravel feature suite, build assets with `npm run build`, set the shell’s `DB_URL` to the disposable test database and run `php vendor/bin/phpunit`. The suite enforces the `_test` suffix.
+
+The full browser suite tests secure session cookies over HTTPS. Install Chromium with `npx playwright install chromium`, set `PLAYWRIGHT_BASE_URL` to a seeded local HTTPS instance configured with `SESSION_SECURE_COOKIE=true`, then run `npm run test:browser`. Set `PLAYWRIGHT_LOCAL_TLS=true` for a self-signed local test certificate. CI sets up the production image and HTTPS proxy in `docker/smoke-test.sh`.
 
 ## CI
 
-Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the production Docker image over HTTPS, and Chromium buyer journeys at 375 px and 1280 px. The browser test suite uses the same seeded app and tests that a failed homepage feed leaves other feeds navigable.
+Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the production Docker image behind HTTPS and Chromium buyer journeys at 375 px and 1280 px. It covers conflicting purchase requests and the last available key, repeated inventory batches, a failed homepage feed, and recovery after a confirmed payment response is lost.
 
 ## Render and Neon
 

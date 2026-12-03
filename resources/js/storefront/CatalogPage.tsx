@@ -142,7 +142,8 @@ export function CatalogPage() {
       </div>
       <div className="catalog-layout">
         <Filters params={params} onChange={setParams} />
-        <div className="catalog-results">
+        <section className="catalog-results" aria-labelledby="catalog-results-heading">
+          <h2 className="sr-only" id="catalog-results-heading">Matching games</h2>
           <div className="results-toolbar" tabIndex={-1} ref={toolbar}>
             <span aria-live="polite">{state.status === 'ready'
               ? state.data.pagination.total + (state.data.pagination.total === 1 ? ' game' : ' games')
@@ -176,7 +177,7 @@ export function CatalogPage() {
             <span>Page {state.data.pagination.page} of {state.data.pagination.last_page}</span>
             {state.data.pagination.page < Math.min(state.data.pagination.last_page, 200) && <Link to={pageUrl(state.data.pagination.page + 1)}>Next</Link>}
           </nav>}
-        </div>
+        </section>
       </div>
     </main>
   );
