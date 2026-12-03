@@ -6,7 +6,13 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   const password = 'browser-demo-password';
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/product/dusk-harbor');
-  await page.getByRole('radio', { name: /Afterglow Games/ }).press('Space');
+  const defaultOffer = page.getByRole('radio', { name: /Pixel Harbor/ });
+  const alternative = page.getByRole('radio', { name: /Afterglow Games/ });
+  await expect(defaultOffer).toBeChecked();
+  await defaultOffer.press('ArrowDown');
+  await expect(page).toHaveURL(/\/product\/dusk-harbor\?offer=\d+$/);
+  await expect(alternative).toBeChecked();
+  await expect(page.getByRole('complementary', { name: 'Selected offer' })).toContainText('Afterglow Games');
   await page.getByRole('button', { name: 'Add to cart' }).press('Enter');
   await page.getByRole('link', { name: 'View cart' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
