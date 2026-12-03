@@ -1,0 +1,74 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+
+test('a buyer recovers a confirmed purchase, receives a key and returns to their order history', async ({ browser, page }) => {
+  const email = `buyer-${randomUUID()}@example.com`;
+  const password = 'browser-demo-password';
+  await page.goto('/product/dusk-harbor');
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('link', { name: 'View cart' }).click();
+  await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
+  await page.getByRole('link', { name: 'Review checkout' }).click();
+  await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  await page.getByRole('link', { name: 'Create account' }).click();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
+  const anonymous = (await page.context().cookies()).find(({ name }) => name.endsWith('_session'));
+  expect(anonymous).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
+  await page.getByLabel('Name', { exact: true }).fill('Browser Buyer');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  const displaced = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await displaced.addCookies([anonymous]);
+    const restored = await displaced.request.get(new URL('/api/orders', page.url()).href);
+    expect(restored.status()).toBe(401);
+  } finally {
+    await displaced.close();
+  }
+
+  await page.getByRole('button', { name: 'Decline demo payment' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The simulated payment was declined.');
+  await expect(page.getByRole('link', { name: 'Cart, 1 offers' })).toBeVisible();
+  const confirmations = [];
+  await page.route('**/api/checkout', async (route) => {
+    confirmations.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    if (confirmations.length === 1) {
+      expect(response.status()).toBe(201);
+      await route.fulfill({ status: 503, json: { message: 'Simulated lost response.' } });
+    } else {
+      expect(response.status()).toBe(200);
+      await route.fulfill({ response });
+    }
+  });
+  await page.getByRole('button', { name: 'Approve demo payment' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Payment confirmation is pending. Retry this same attempt to recover the result.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Retry confirmation' }).click();
+  await expect(page).toHaveURL(/\/orders\/[1-9]\d*$/);
+  expect(confirmations).toHaveLength(2);
+  expect(confirmations[0]).toEqual(confirmations[1]);
+  const receipt = page.url();
+  await expect(page.locator('code')).toHaveText(/^DEMO-/);
+  await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Back to orders' }).click();
+  await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await page.goto(receipt);
+  await expect(page.locator('code')).toHaveCount(0);
+  await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(receipt);
+  await expect(page.locator('code')).toHaveText(/^DEMO-/);
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

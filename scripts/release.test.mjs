@@ -34,7 +34,7 @@ test('Render initiation sets exactly one full ref and does not print the credent
   }), { message: 'Render did not accept the deploy request (HTTP 409).' });
 });
 
-function publicResponses({ cookie = false, failAsset = false, neverCurrent = false } = {}) {
+function publicResponses({ cookie = false, failAsset = false, neverCurrent = false, orderLeak = false } = {}) {
   const calls = [];
   let versionPolls = 0;
   const shell = '<div id="catalog-root"></div><script src="/build/assets/app.js"></script><link href="/build/assets/app.css">';
@@ -46,7 +46,7 @@ function publicResponses({ cookie = false, failAsset = false, neverCurrent = fal
       calls.push(target.pathname);
       switch (target.pathname) {
         case '/api/version': return Response.json({ sha: ++versionPolls > 1 && !neverCurrent ? sha : 'b'.repeat(40) });
-        case '/': case '/search': case '/product/neon-divide': return new Response(shell);
+        case '/': case '/search': case '/product/neon-divide': case '/login': case '/checkout': case '/orders': return new Response(shell);
         case '/up': return new Response('ready');
         case '/api/homepage': return Response.json({ blocks: [] });
         case '/api/products': return Response.json({ products: [product], pagination: { total: 1 } }, {
@@ -54,6 +54,11 @@ function publicResponses({ cookie = false, failAsset = false, neverCurrent = fal
         });
         case '/api/products/neon-divide': return Response.json({ product, offers: [], selection: { offer_id: null } });
         case '/api/catalog': return Response.json({ products: [{ id: 1, slug: 'signal-drift', title: 'Preserved title' }] });
+        case '/api/cart': return Response.json({ items: [] });
+        case '/api/orders': return Response.json({ message: 'Unauthenticated.' }, { status: orderLeak ? 200 : 401 });
+        case '/api/session': return Response.json({ user: null }, { headers: {
+          'Cache-Control': 'no-store', 'Set-Cookie': 'night_arcade_session=fixture; Secure; HttpOnly; SameSite=Lax',
+        } });
         case '/build/assets/app.js': return new Response('export{}', { headers: { 'Content-Type': 'text/javascript' } });
         case '/build/assets/app.css': return new Response('body{}', {
           status: failAsset ? 503 : 200, headers: { 'Content-Type': 'text/css' },
@@ -77,6 +82,7 @@ test('release verification fails for a stale SHA, a cookie, or a broken asset', 
     [{ neverCurrent: true }, /did not attest/],
     [{ cookie: true }, /unexpectedly produced a session cookie/],
     [{ failAsset: true }, /app.css returned HTTP 503/],
+    [{ orderLeak: true }, /did not reject an unauthenticated request/],
   ]) {
     await assert.rejects(verifyDeployment({
       origin, sha, request: publicResponses(fixture).request, timeout: 100, interval: 1,

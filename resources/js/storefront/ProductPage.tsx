@@ -1,5 +1,7 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ShoppingCart } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCart } from '../buyer/state';
 import { LocalImage, OfferRow, Status, Tags } from './components';
 import { money, useApi, type Product } from './api';
 
@@ -7,6 +9,8 @@ export function ProductPage() {
   const { slug = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const { state, retry } = useApi<Product>('/api/products/' + encodeURIComponent(slug));
+  const cart = useCart();
+  const [message, setMessage] = useState('');
   const back = <Link className="text-link back-link" to="/search"><ArrowLeft size={17} aria-hidden="true" /> Back to catalog</Link>;
 
   if (state.status === 'loading') return <main id="content" className="wrap page">{back}<Status>Loading this product…</Status></main>;
@@ -30,9 +34,23 @@ export function ProductPage() {
           <Tags product={product} />
           <h1>{product.title}</h1>
           {product.description && <p>{product.description}</p>}
-          {selected && <div className="selected-summary">
-            <span>Selected offer · {selected.seller}</span><strong>{money(selected.price_cents)}</strong>
-          </div>}
+          {selected && <>
+            <div className="selected-summary">
+              <span>Selected offer · {selected.seller}</span><strong>{money(selected.price_cents)}</strong>
+            </div>
+            <div className="product-actions">
+              <button type="button" className="button primary" onClick={() => {
+                const result = cart.add({
+                  offer_id: selected.id, product_slug: product.slug, title: product.title, platform: product.platform,
+                  region: product.region, seller: selected.seller, price_cents: selected.price_cents, cover_path: product.cover_path,
+                });
+                setMessage(result === 'added' ? 'Added to your cart.' : result === 'present'
+                  ? 'This offer is already in your cart.' : 'Your cart can hold up to 20 offers.');
+              }}><ShoppingCart size={18} aria-hidden="true" /> Add to cart</button>
+              {cart.items.some((item) => item.offer_id === selected.id) && <Link className="text-link" to="/cart">View cart</Link>}
+            </div>
+            {message && <small role="status" className="buyer-muted">{message}</small>}
+          </>}
         </div>
       </div>
       <section className="offers-section" aria-label="Seller offers">
@@ -46,11 +64,12 @@ export function ProductPage() {
             <fieldset className="offer-list">
               <legend className="sr-only">Choose an available offer</legend>
               {offers.map((offer) => <OfferRow key={offer.id} offer={offer} selected={selected?.id === offer.id}
-                onSelect={() => setParams((current) => {
-                  const next = new URLSearchParams(current);
+                onSelect={() => {
+                  setMessage('');
+                  const next = new URLSearchParams(params);
                   next.set('offer', String(offer.id));
-                  return next;
-                })} />)}
+                  setParams(next);
+                }} />)}
             </fieldset>
           </>
         )}

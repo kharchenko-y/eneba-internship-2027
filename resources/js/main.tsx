@@ -7,6 +7,10 @@ import { Footer, Header } from './storefront/components';
 import { CatalogPage } from './storefront/CatalogPage';
 import { HomePage } from './storefront/HomePage';
 import { NotFoundPage, ProductPage } from './storefront/ProductPage';
+import { AccountPage } from './buyer/AccountPages';
+import { CartPage, CheckoutPage } from './buyer/PurchasePages';
+import { OrderHistoryPage, OrderReceiptPage } from './buyer/OrderPages';
+import { AuthProvider, CartProvider } from './buyer/state';
 import './catalog.css';
 
 function App() {
@@ -16,16 +20,22 @@ function App() {
   }, [pathname]);
 
   return (
-    <>
+    <AuthProvider><CartProvider>
       <Header />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<CatalogPage />} />
         <Route path="/product/:slug" element={<ProductPage />} />
+        <Route path="/login" element={<AccountPage mode="login" />} />
+        <Route path="/register" element={<AccountPage mode="register" />} />
+        <Route path="/cart" element={<CartPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/orders" element={<OrderHistoryPage />} />
+        <Route path="/orders/:order" element={<OrderReceiptPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <Footer />
-    </>
+    </CartProvider></AuthProvider>
   );
 }
 

@@ -1,6 +1,8 @@
-import { ArrowRight, Gamepad2, ImageOff, Search } from 'lucide-react';
+import { ArrowRight, Gamepad2, ImageOff, LogOut, ReceiptText, Search, ShoppingCart, UserRound } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { requestMessage } from '../buyer/client';
+import { useAuth, useCart } from '../buyer/state';
 import { money, platforms, regions, type Listing, type Offer } from './api';
 
 function searchQuery(params: URLSearchParams, query: string) {
@@ -14,6 +16,10 @@ function searchQuery(params: URLSearchParams, query: string) {
 export function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const auth = useAuth();
+  const cart = useCart();
+  const [signingOut, setSigningOut] = useState(false);
+  const [sessionMessage, setSessionMessage] = useState('');
   const [params, setParams] = useSearchParams();
   const catalog = pathname === '/search';
   const committed = catalog ? params.get('q') ?? '' : '';
@@ -40,6 +46,19 @@ export function Header() {
     }
   }
 
+  async function signOut() {
+    setSigningOut(true);
+    setSessionMessage('');
+    try {
+      await auth.authenticate('logout');
+      if (/^\/(?:checkout|orders)(?:\/|$)/.test(pathname)) navigate('/', { replace: true });
+    } catch (error) {
+      setSessionMessage(requestMessage(error));
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   return (
     <header className="site-header">
       <a className="skip-link" href="#content">Skip to content</a>
@@ -58,6 +77,20 @@ export function Header() {
             autoComplete="off" placeholder="Search games" onChange={(event) => setDraft(event.target.value)} />
           <button type="submit" aria-label="Submit search"><Search size={18} aria-hidden="true" /></button>
         </form>
+        <nav className="buyer-actions" aria-label="Buyer navigation">
+          <Link to="/cart" className="action-link" aria-label={'Cart, ' + cart.items.length + ' offers'}>
+            <ShoppingCart size={18} aria-hidden="true" /><span className="cart-count">{cart.items.length}</span>
+          </Link>
+          {auth.session?.user ? <>
+            <Link to="/orders" className="action-link" aria-label="Order history"><ReceiptText size={18} aria-hidden="true" /><span className="action-label">Orders</span></Link>
+            <button type="button" className="action-link" aria-label="Sign out" disabled={signingOut} onClick={() => void signOut()}>
+              <LogOut size={18} aria-hidden="true" />
+            </button>
+          </> : <Link to="/login" className="action-link" aria-label="Sign in">
+            <UserRound size={18} aria-hidden="true" /><span className="action-label">Sign in</span>
+          </Link>}
+        </nav>
+        {sessionMessage && <p className="inline-error header-message" role="alert">{sessionMessage}</p>}
       </div>
     </header>
   );

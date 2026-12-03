@@ -76,7 +76,7 @@ class StorefrontCatalog
                 'offers.id', 'offers.price_cents', 'offers.original_price_cents',
                 'sellers.name as seller', 'sellers.rating_basis_points',
             ])
-            ->selectRaw('exists ('.$this->availableKeys()->toSql().') as in_stock')
+            ->selectRaw('exists ('.Inventory::availableForOfferColumn()->toSql().') as in_stock')
             ->orderBy('offers.price_cents')->orderBy('offers.id')->get();
     }
 
@@ -85,7 +85,7 @@ class StorefrontCatalog
         $best = DB::table('offers')
             ->select('offers.price_cents', 'offers.original_price_cents')
             ->whereColumn('offers.product_id', 'products.id')
-            ->whereExists($this->availableKeys())
+            ->whereExists(Inventory::availableForOfferColumn())
             ->orderBy('offers.price_cents')->orderBy('offers.id')->limit(1);
 
         return DB::table('products')->leftJoinLateral($best, 'best')
@@ -95,12 +95,6 @@ class StorefrontCatalog
                 'best.price_cents', 'best.original_price_cents',
             ])
             ->selectRaw('exists (select 1 from offers where offers.product_id = products.id) as has_offers');
-    }
-
-    private function availableKeys(): Builder
-    {
-        return DB::table('digital_keys')->selectRaw('1')
-            ->whereColumn('digital_keys.offer_id', 'offers.id')->whereNull('digital_keys.revoked_at');
     }
 
     private function applySearch(Builder $query, string $term, bool $rank): void

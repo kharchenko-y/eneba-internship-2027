@@ -82,3 +82,4 @@ test "$(https_get /art/neon-divide.webp | wc -c)" -gt 1000
 NODE_EXTRA_CA_CERTS="$workdir/cert.pem" PUBLIC_APP_ORIGIN="$APP_URL" RELEASE_TIMEOUT_MS=20000 \
   node scripts/release.mjs verify
 PLAYWRIGHT_BASE_URL="$APP_URL" PLAYWRIGHT_LOCAL_TLS=true npm run test:browser
+node tests/checkout-concurrency.mjs

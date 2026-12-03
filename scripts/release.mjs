@@ -106,6 +106,27 @@ export async function verifyDeployment({
   assert(Array.isArray(legacy.products) && legacy.products.some((item) =>
     item.slug === 'signal-drift' && Number.isSafeInteger(item.id)), 'The legacy catalog row is missing.');
 
+  const [cart, login, checkout, orders] = await Promise.all([
+    json('/api/cart'), get('/login', 'text/html'), get('/checkout', 'text/html'), get('/orders', 'text/html'),
+  ]);
+  assert(Array.isArray(cart.items) && cart.items.length === 0, 'The public cart quote is unavailable.');
+  assert((await Promise.all([login.text(), checkout.text(), orders.text()])).every((html) => html.includes('id="catalog-root"')),
+    'A buyer route did not serve the React shell.');
+
+  const denied = await request(new URL('/api/orders', base), {
+    headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000),
+  });
+  assert(denied.status === 401 && typeof (await denied.json()).message === 'string',
+    'The order API did not reject an unauthenticated request.');
+  const session = await request(new URL('/api/session', base), {
+    headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000),
+  });
+  assert(session.ok && /\bno-store\b/i.test(session.headers.get('cache-control') ?? ''), 'The buyer session is unavailable or cacheable.');
+  const sessionCookie = session.headers.getSetCookie().find((cookie) => /_session=/i.test(cookie));
+  assert(sessionCookie && ['secure', 'httponly', 'samesite=lax'].every((attribute) =>
+    sessionCookie.split(';').slice(1).some((part) => part.trim().toLowerCase() === attribute)),
+  'The buyer session cookie lacks required attributes.');
+
   const assets = [...new Set([...homepage.matchAll(/(?:src|href)="(\/build\/assets\/[^"?#]+\.(?:js|css))"/g)]
     .map((match) => match[1]))];
   assert(assets.some((asset) => asset.endsWith('.js')) && assets.some((asset) => asset.endsWith('.css')),
@@ -133,7 +154,7 @@ async function main() {
       break;
     case 'verify':
       await verifyDeployment({ origin, sha, timeout: Number(process.env.RELEASE_TIMEOUT_MS ?? 900000) });
-      console.log('Verified ' + sha + ': HTTPS health, assets, stateless catalog and homepage, and product deep link.');
+      console.log('Verified ' + sha + ': HTTPS, storefront, buyer routes, anonymous order denial and session cookies.');
       break;
     default:
       throw new ReleaseError('Use validate, trigger, or verify.');
