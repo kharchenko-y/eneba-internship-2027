@@ -78,7 +78,7 @@ export function Header() {
             <ShoppingCart size={18} aria-hidden="true" /><span className="cart-count">{cart.items.length}</span>
           </Link>
           {auth.session?.user ? <>
-            <Link to="/orders" className="action-link" aria-label="Order history"><ReceiptText size={18} aria-hidden="true" /><span className="action-label">Orders</span></Link>
+            <Link to="/orders" className="action-link" aria-label="Orders"><ReceiptText size={18} aria-hidden="true" /><span className="action-label">Orders</span></Link>
             <button type="button" className="action-link" aria-label="Sign out" disabled={signingOut} onClick={() => void signOut()}>
               <LogOut size={18} aria-hidden="true" />
             </button>

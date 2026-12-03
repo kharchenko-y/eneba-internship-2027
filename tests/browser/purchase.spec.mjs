@@ -73,6 +73,7 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Orders', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Sign in' })).toBeVisible();
   await page.goto(receipt);
