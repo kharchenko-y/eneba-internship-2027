@@ -36,6 +36,7 @@ class StorefrontController
         $offers = $catalog->offers($product->id);
         $available = $offers->where('in_stock', true);
         $chosen = $requested === null ? null : $available->firstWhere('id', $requested);
+        $product->languages = json_decode($product->languages ?? '[]', true, flags: JSON_THROW_ON_ERROR);
 
         return response()->json([
             'product' => $product,
@@ -44,6 +45,7 @@ class StorefrontController
                 'offer_id' => ($chosen ?? $available->first())->id ?? null,
                 'requested_offer_unavailable' => $requested !== null && $chosen === null,
             ],
+            'related' => $catalog->related($product),
         ], headers: ['Cache-Control' => 'no-store']);
     }
 

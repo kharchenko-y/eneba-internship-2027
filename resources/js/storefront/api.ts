@@ -10,6 +10,7 @@ export type Listing = {
   price_cents: number | null;
   original_price_cents: number | null;
   has_offers: boolean;
+  in_stock_offer_count: number;
 };
 
 export type Offer = {
@@ -26,18 +27,31 @@ export type Catalog = {
   pagination: { page: number; per_page: number; total: number; last_page: number };
 };
 
-export type Product = {
-  product: Listing & { description: string | null };
-  offers: Offer[];
-  selection: { offer_id: number | null; requested_offer_unavailable: boolean };
+export type ProductMetadata = {
+  genre: string | null;
+  developer: string | null;
+  release_date: string | null;
+  languages: string[];
 };
 
-export type Block = {
+export type Product = {
+  product: Listing & ProductMetadata & { description: string | null };
+  offers: Offer[];
+  selection: { offer_id: number | null; requested_offer_unavailable: boolean };
+  related: Listing[];
+};
+
+export type HomepageShelfType = 'featured' | 'deals' | 'under-10' | 'best-sellers';
+export type HomepageBlockType = 'banner' | 'platforms' | HomepageShelfType;
+
+export type Block<Type extends HomepageBlockType = 'banner' | 'featured' | 'deals'> = {
   slug: string;
-  type: 'banner' | 'featured' | 'deals';
+  type: Type;
   title: string;
   source: string;
 };
+
+export type HomepageLayout = { blocks: Block<HomepageBlockType>[] };
 
 export type Banner = {
   headline: string;
@@ -46,6 +60,13 @@ export type Banner = {
   action_label: string;
   action_path: string;
 };
+
+export type HomepageBlockData =
+  | { type: 'banner'; banner: Banner }
+  | { type: 'platforms'; platforms: { platform: string; product_count: number }[] }
+  | { type: HomepageShelfType; products: Listing[] };
+
+export type CatalogReturn = { search: string; anchor: string };
 
 type State<T> =
   | { status: 'loading' }

@@ -48,7 +48,10 @@ class DemoCatalogSeeder extends Seeder
             ['alien-bloom', 'Alien Bloom', 'gog', 'global', 62, 'Tend an extraterrestrial garden and crossbreed plants to unlock the paths through its glasshouse.'],
         ];
 
+        $details = require __DIR__.'/../data/product-details-v1.php';
         foreach ($products as [$slug, $title, $platform, $region, $popularity, $description]) {
+            $metadata = $details[$slug];
+            $metadata['languages'] = json_encode($metadata['languages'], JSON_THROW_ON_ERROR);
             DB::table('products')->insertOrIgnore([
                 'slug' => $slug,
                 'title' => $title,
@@ -58,7 +61,7 @@ class DemoCatalogSeeder extends Seeder
                 'description' => $description,
                 'cover_path' => "/art/$slug.webp",
                 'popularity' => $popularity,
-            ]);
+            ] + $metadata);
         }
     }
 

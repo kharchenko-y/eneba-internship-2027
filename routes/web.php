@@ -6,10 +6,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->group(function (): void {
     Route::get('/session', [SessionController::class, 'show']);
-    Route::middleware('throttle:buyer-access')->group(function (): void {
-        Route::post('/register', [SessionController::class, 'register']);
-        Route::post('/login', [SessionController::class, 'login']);
-    });
+    Route::post('/register', [SessionController::class, 'register'])->middleware('throttle:buyer-registration');
+    Route::post('/login', [SessionController::class, 'login'])->middleware('throttle:buyer-login');
     Route::middleware('auth:web')->group(function (): void {
         Route::post('/logout', [SessionController::class, 'logout']);
         Route::post('/checkout', [BuyerController::class, 'checkout']);

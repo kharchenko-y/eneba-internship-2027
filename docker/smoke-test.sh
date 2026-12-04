@@ -103,6 +103,40 @@ check_headers /api/nonexistent 404
 
 NODE_EXTRA_CA_CERTS="$workdir/cert.pem" PUBLIC_APP_ORIGIN="$APP_URL" RELEASE_TIMEOUT_MS=20000 \
   node scripts/release.mjs verify
+# Exercise the production image's database-backed limiter through the local HTTPS ingress.
+NODE_EXTRA_CA_CERTS="$workdir/cert.pem" node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { request } from '@playwright/test';
+
+const origin = process.env.APP_URL;
+assert.equal(origin, 'https://localhost:18443');
+const client = await request.newContext({ baseURL: origin, extraHTTPHeaders: { Accept: 'application/json' } });
+try {
+  const session = await client.get('/api/session');
+  assert.equal(session.status(), 200);
+  const { csrf_token } = await session.json();
+  const identity = `limiter-${randomUUID()}@example.com`;
+  const login = (email, source) => client.post('/api/login', {
+    headers: { 'X-CSRF-TOKEN': csrf_token, 'X-Forwarded-For': source },
+    data: { email, password: 'synthetic-invalid-password' },
+  });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const email = attempt % 2 ? ` ${identity.toUpperCase()} ` : identity;
+    const reply = await login(email, `192.0.2.${20 + attempt}`);
+    assert.equal(reply.status(), 422);
+    assert.equal(Number(reply.headers()['x-ratelimit-remaining']), 4 - attempt);
+  }
+  const limited = await login(identity, '192.0.2.25');
+  assert.equal(limited.status(), 429);
+  assert.ok(Number(limited.headers()['retry-after']) > 0);
+  assert.equal((await login(`control-${randomUUID()}@example.com`, '192.0.2.25')).status(), 422);
+  console.log('Database-backed login limit passed through local HTTPS across six client contexts.');
+} finally {
+  await client.dispose();
+}
+JS
+
 PLAYWRIGHT_BASE_URL="$APP_URL" PLAYWRIGHT_LOCAL_TLS=true npm run test:browser
 node tests/checkout-concurrency.mjs
 

@@ -120,7 +120,7 @@ export function CatalogPage() {
   const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
   const query = params.get('q');
   usePageTitle(query ? 'Search results' : 'Game catalog');
-  const clear = () => setParams(new URLSearchParams());
+  const resetSettings = () => setParams(new URLSearchParams(query ? { q: query.trim().slice(0, 100) } : {}));
   const active = Object.entries(filterLabels(params)).filter(([, label]) => Boolean(label));
   const toolbar = useRef<HTMLDivElement>(null);
 
@@ -168,11 +168,13 @@ export function CatalogPage() {
           </div>}
           {state.status === 'loading' && <Status>Loading games…</Status>}
           {state.status === 'error' && (state.code === 422
-            ? <Status retry={clear} actionLabel="Reset search">Some search settings are invalid. Reset the search to continue.</Status>
+            ? <Status retry={resetSettings} actionLabel="Reset settings">Some search settings are invalid. Reset the settings to continue.</Status>
             : <Status retry={retry}>The catalog is temporarily unavailable.</Status>)}
           {state.status === 'ready' && (state.data.products.length > 0
-            ? <div className="product-grid results-grid">{state.data.products.map((product) => <ProductCard key={product.id} product={product} />)}</div>
-            : <Status retry={clear} actionLabel="Reset search">No games match this search. Try another name or clear the filters.</Status>)}
+            ? <div className="product-grid results-grid">{state.data.products.map((product) => <ProductCard key={product.id} product={product}
+              catalogReturn={{ search: params.size > 0 ? '?' + params.toString() : '', anchor: product.slug }} />)}</div>
+            : <Status retry={active.length > 0 ? () => removeFilters(active.map(([key]) => key)) : undefined}
+              actionLabel="Clear filters">{active.length > 0 ? 'No games match these filters.' : 'No games match this search. Try another name.'}</Status>)}
           {state.status === 'ready' && state.data.pagination.last_page > 1 && <nav className="pagination" aria-label="Results pages">
             {state.data.pagination.page > 1 && <Link to={pageUrl(state.data.pagination.page - 1)}>Previous</Link>}
             <span>Page {state.data.pagination.page} of {state.data.pagination.last_page}</span>
