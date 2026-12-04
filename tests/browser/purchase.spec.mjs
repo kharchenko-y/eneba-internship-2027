@@ -80,10 +80,17 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await expect(page.getByRole('main')).toContainText('Afterglow Games');
   await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
 
+  const historyResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/orders' && response.status() === 200,
+  );
   await page.getByRole('link', { name: 'Back to orders' }).press('Enter');
+  const history = await historyResponse;
+  expect(history.headers()['cache-control']).toMatch(/\bno-store\b/);
+  expect(await history.text()).not.toContain('DEMO-');
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
   await expect(page).toHaveTitle('Order history – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('link', { name: /Dusk Harbor Order #/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Orders', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();

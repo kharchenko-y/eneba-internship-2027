@@ -109,7 +109,11 @@ class BuyerTest extends DatabaseTestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_items', 2);
 
-        $this->getJson('/api/orders')->assertOk()->assertJsonPath('orders.0.id', $id)->assertDontSee($key);
+        DB::table('products')->where('slug', 'neon-divide')->update(['title' => 'Renamed after the purchase']);
+        $this->getJson('/api/orders')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('orders.0.id', $id)->assertJsonPath('orders.0.item_count', 2)
+            ->assertJsonPath('orders.0.titles', array_column($receipt['items'], 'title'))
+            ->assertJsonMissingPath('orders.0.items')->assertDontSee('DEMO-')->assertDontSee('Renamed after the purchase');
         $this->getJson("/api/orders/$id")->assertOk()->assertJsonPath('order', $receipt)
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->getJson('/api/cart?offers[]='.$item['offer_id'])->assertOk()->assertJsonPath('items.0.in_stock', false)

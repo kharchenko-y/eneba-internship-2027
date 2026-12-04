@@ -236,6 +236,7 @@ button.button:disabled { opacity: .58; }
 .history-link:hover { border-color: var(--violet); }
 .history-link span { display: grid; gap: .2rem; }
 .history-link svg { color: var(--violet); }
+.history-title { overflow-wrap: anywhere; }
 .site-footer { border-top: 1px solid var(--line); padding-block: 1.7rem 2rem; color: var(--muted); font-size: .85rem; }
 .site-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
 .site-footer strong { color: #f9f5ff; font-family: var(--heading); font-size: 1rem; }

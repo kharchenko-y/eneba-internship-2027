@@ -51,10 +51,21 @@ class StorefrontController
 
     public function productPage(string $slug): View
     {
-        $title = DB::table('products')->where('slug', $slug)->value('title');
-        abort_if($title === null, 404);
+        $product = DB::table('products')->where('slug', $slug)->first(['title', 'description', 'cover_path']);
+        abort_if($product === null, 404);
 
-        return view('catalog', ['pageTitle' => $title]);
+        $origin = rtrim(config('app.url'), '/');
+        $cover = $product->cover_path;
+        $image = is_string($cover) && preg_match('~\A/art/[a-z0-9-]+\.webp\z~', $cover) ? $origin.$cover : null;
+
+        return view('catalog', [
+            'pageTitle' => $product->title,
+            'preview' => [
+                'url' => $origin.'/product/'.rawurlencode($slug),
+                'description' => $product->description,
+                'image' => $image,
+            ],
+        ]);
     }
 
     public function version(): JsonResponse

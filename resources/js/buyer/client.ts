@@ -18,6 +18,7 @@ export type Attempt = {
   items: { offer_id: number; price_cents: number }[];
 };
 export type Order = { id: number; total_cents: number; item_count: number; created_at: string };
+export type OrderHistoryEntry = Order & { titles: string[] };
 export type OrderReceipt = Order & {
   items: (Omit<CartItem, 'cover_path'> & { key: string })[];
 };

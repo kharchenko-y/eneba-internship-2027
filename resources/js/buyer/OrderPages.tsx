@@ -5,7 +5,7 @@ import { money, useApi } from '../storefront/api';
 import { Status } from '../storefront/components';
 import { usePageTitle } from '../usePageTitle';
 import { BuyerOnly } from './AccountPages';
-import type { Order, OrderReceipt } from './client';
+import type { OrderHistoryEntry, OrderReceipt } from './client';
 
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -13,7 +13,7 @@ function History() {
   usePageTitle('Order history');
   const [parameters] = useSearchParams();
   const page = parameters.get('page') ?? '1';
-  const { state, retry } = useApi<{ orders: Order[]; pagination: { page: number; last_page: number } }>(
+  const { state, retry } = useApi<{ orders: OrderHistoryEntry[]; pagination: { page: number; last_page: number } }>(
     '/api/orders?' + new URLSearchParams({ page }),
   );
 
@@ -30,8 +30,11 @@ function History() {
         : <ul className="buyer-items history-list">
           {state.data.orders.map((order) => <li key={order.id}>
             <Link className="buyer-panel history-link" to={'/orders/' + order.id}>
-              <span><strong>Order #{order.id}</strong>
-                <small className="buyer-muted">{dates.format(new Date(order.created_at))} · {order.item_count} {order.item_count === 1 ? 'game' : 'games'}</small>
+              <span>
+                {order.titles.length > 0 && <strong className="history-title">
+                  {order.titles[0]}{order.titles.length > 1 && ` + ${order.titles.length - 1} more`}
+                </strong>}
+                <small className="buyer-muted">Order #{order.id} · {dates.format(new Date(order.created_at))} · {order.item_count} {order.item_count === 1 ? 'game' : 'games'}</small>
               </span>
               <strong className="buy-price">{money(order.total_cents)}</strong><ArrowRight size={17} aria-hidden="true" />
             </Link>
