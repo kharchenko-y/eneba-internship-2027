@@ -103,7 +103,7 @@ export function SearchSuggestions({ query, filtered, onQuery, onSubmit, onGlobal
           {products.map((product, index) => <li key={product.id} id={`game-suggestion-${product.id}`} role="option"
             aria-selected={active === index} onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => setActive(index)} onClick={() => choose(product)}>
-            <span className="suggestion-cover"><LocalImage path={product.cover_path} /></span>
+            <span className="suggestion-cover"><LocalImage path={product.cover_path} sizes="42px" /></span>
             <span>{product.title}</span>
             <small>{product.price_cents === null ? (product.has_offers ? 'Sold out' : 'No offers') : `From ${money(product.price_cents)}`}</small>
           </li>)}

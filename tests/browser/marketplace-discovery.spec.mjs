@@ -20,6 +20,25 @@ test('homepage exposes real starting prices above the fold and links to useful b
   await expect(page.getByRole('button', { name: /Remove filter: Up to €9.99/ })).toBeVisible();
 });
 
+test.describe('responsive cover selection', () => {
+  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, hasTouch: true });
+
+  test('mobile cards and suggestions load the smaller real cover', async ({ page }) => {
+    await page.goto('/search?q=neon');
+    const card = page.getByRole('link', { name: /Neon Divide/ });
+    const cover = card.locator('img');
+    await expect(cover).toHaveAttribute('src', '/art/neon-divide.webp');
+    const loadedVariant = (image) => image.complete && image.naturalWidth > 0 && new URL(image.currentSrc).pathname;
+    const variant = /\/art\/neon-divide-360-[a-f0-9]{12}\.webp$/;
+    await expect.poll(() => cover.evaluate(loadedVariant)).toMatch(variant);
+
+    await searchField(page).fill('neon div');
+    const option = page.getByRole('option', { name: /Neon Divide/ });
+    await expect(option).toBeVisible();
+    await expect.poll(() => option.locator('img').evaluate(loadedVariant)).toMatch(variant);
+  });
+});
+
 test('catalog cards update their price and discount as the available offers change', async ({ page }) => {
   let available = 2;
   await page.route((url) => url.pathname === '/api/products' && url.searchParams.get('q') === 'neon', async (route) => {

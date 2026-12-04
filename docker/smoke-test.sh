@@ -115,6 +115,25 @@ const client = await request.newContext({ baseURL: origin, extraHTTPHeaders: { A
 try {
   const session = await client.get('/api/session');
   assert.equal(session.status(), 200);
+  assert.match(session.headers()['cache-control'], /\bno-store\b/);
+
+  const home = await client.get('/');
+  const assets = [...(await home.text()).matchAll(/(?:src|href)="(\/build\/assets\/[^"]+\.(?:css|js))"/g)]
+    .map(([, path]) => path);
+  assert.ok(assets.some(path => path.endsWith('.js')));
+  assert.ok(assets.some(path => path.endsWith('.css')));
+  for (const path of [...new Set([...assets, '/art/neon-divide-360-5ac5c3f5b503.webp'])]) {
+    const asset = await client.get(path);
+    assert.equal(asset.status(), 200, path);
+    assert.equal(asset.headers()['cache-control'], 'public, max-age=31536000, immutable', path);
+  }
+  for (const [path, status] of [['/art/neon-divide.webp', 200], ['/art/missing-360-aaaaaaaaaaaa.webp', 404]]) {
+    const asset = await client.get(path);
+    assert.equal(asset.status(), status, path);
+    assert.doesNotMatch(asset.headers()['cache-control'] ?? '', /\bimmutable\b/, path);
+  }
+  console.log('Fingerprinted styles, scripts and art cache immutably; private and missing responses retain their policies.');
+
   const { csrf_token } = await session.json();
   const identity = `limiter-${randomUUID()}@example.com`;
   const login = (email, source) => client.post('/api/login', {

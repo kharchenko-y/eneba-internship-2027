@@ -142,7 +142,7 @@ export function ProductPage() {
     <main id="content" tabIndex={-1} className="wrap page product-page">
       {back}
       <div className="product-detail pd-header">
-        <div className="detail-art"><LocalImage path={product.cover_path} eager /></div>
+        <div className="detail-art"><LocalImage path={product.cover_path} eager sizes="(max-width: 650px) 88px, 288px" /></div>
         <div className="detail-copy">
           <h1>{product.title}</h1>
           {byline && <p className="pd-byline">{byline}</p>}
