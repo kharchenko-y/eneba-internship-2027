@@ -2,15 +2,29 @@ import { ArrowRight } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Status } from '../storefront/components';
+import { money } from '../storefront/api';
 import { usePageTitle } from '../usePageTitle';
 import { BuyerError, internalReturn, requestMessage, type Buyer } from './client';
-import { useAuth } from './state';
+import { useAuth, useCart } from './state';
+
+function accountMessage(error: unknown, register: boolean) {
+  // Laravel's throttle answers 429; keep the advice clear without exposing limits.
+  if (error instanceof BuyerError && error.status === 429) {
+    return register
+      ? 'Too many account requests from this browser. Wait a minute, then try again.'
+      : 'Too many sign-in attempts. Wait a minute, then try again.';
+  }
+  return requestMessage(error);
+}
 
 export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
   const [parameters] = useSearchParams();
   const next = internalReturn(parameters.get('next'));
   const navigate = useNavigate();
   const auth = useAuth();
+  const cart = useCart();
+  const checkoutReturn = next === '/checkout' && cart.items.length > 0;
+  const cartTotal = cart.items.reduce((cost, item) => cost + item.price_cents, 0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -32,7 +46,7 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
       navigate(next, { replace: true });
     } catch (error) {
       if (error instanceof BuyerError && error.body.errors) setErrors(error.body.errors);
-      else setMessage(requestMessage(error));
+      else setMessage(accountMessage(error, register));
     } finally {
       setBusy(false);
     }
@@ -54,6 +68,10 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
       <section className="buyer-panel account-panel">
         <h1>{register ? 'Create account' : 'Sign in'}</h1>
         <p>{register ? 'Create an account to receive demo keys and see your orders.' : 'Access your orders and demo keys.'}</p>
+        {checkoutReturn && <p className="account-context" role="note">
+          <strong>Your cart is saved: {cart.items.length === 1 ? '1 offer' : cart.items.length + ' offers'}, {money(cartTotal)}.</strong>
+          <span>You return to checkout next, where prices and stock are checked again before payment.</span>
+        </p>}
         {auth.unavailable && <Status retry={() => void auth.refresh().catch(() => undefined)}>Your session could not be reached.</Status>}
         <form className="account-form" onSubmit={submit}>
           {register && field('name', 'Name', 'text', 'name', 80)}
