@@ -100,59 +100,94 @@ class StorefrontCatalog
     private function applySearch(Builder $query, string $term, bool $rank): void
     {
         $literal = strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']);
-        $prefix = $literal.'%';
-        $substring = '%'.$literal.'%';
-        $tokens = preg_split('/\s+/u', $term);
-        $multiWord = count($tokens) > 1;
-        $checkSimilarity = $multiWord && mb_strlen($term) >= 3
-            && preg_match('/[\p{L}\p{N}]/u', $term) && ! strpbrk($term, '%_!');
-        $checkSpelling = preg_match('/\A[\p{L}\p{N}]{4,32}\z/u', $term);
-        $checkPhrase = $multiWord && count($tokens) <= 5 && count(array_unique($tokens)) === count($tokens)
-            && preg_match('/\A[\p{L}\p{N}]{2,32}(?:\s+[\p{L}\p{N}]{2,32})+\z/u', $term);
+        // Keep user-entered wildcard characters literal. Other punctuation acts as a word separator.
+        $normalized = strpbrk($term, '%_') === false ? trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $term)) : '';
+        $platforms = implode('|', [...self::PLATFORMS, 'ps[45]', 'pc']);
+        $withoutQualifiers = preg_replace('/\A(?:(?:'.$platforms.') )+|(?: (?:'.$platforms.'|key|edition|[0-9]+))+\z/u', '', $normalized);
+        $tokens = array_values(array_filter(explode(' ', $withoutQualifiers),
+            static fn (string $word): bool => $word !== '' && ! in_array($word, ['a', 'an', 'the', 'of', 's'], true)));
+        $significant = implode(' ', $tokens);
+        $checkSpelling = preg_match('/\A[\p{L}\p{N}]{4,32}\z/u', $significant);
+        $checkPhrase = count($tokens) > 1 && count($tokens) <= 5 && count(array_unique($tokens)) === count($tokens)
+            && preg_match('/\A[\p{L}\p{N}]{2,32}(?: [\p{L}\p{N}]{2,32})* [\p{L}\p{N}]{1,32}\z/u', $significant);
 
-        $query->where(function (Builder $matches) use ($substring, $term, $checkSimilarity, $checkSpelling, $checkPhrase, $tokens): void {
-            $matches->whereRaw("products.search_name LIKE ? ESCAPE '!'", [$substring]);
-            if ($checkSimilarity) {
-                $matches->orWhereRaw('word_similarity(?, products.search_name) >= 0.53', [$term]);
-            }
+        $title = "btrim(regexp_replace(products.search_name, '[^[:alnum:]]+', ' ', 'g'))";
+        $joinedTitle = "replace($title, ' ', '')";
+        $joinedQuery = str_replace(' ', '', $normalized);
+        $checkJoinedPartial = mb_strlen($joinedQuery) >= 6;
+        $tiers = [['products.search_name = ?', [$term]]];
+        if ($normalized !== '') {
+            $tiers[] = ["$title = ? OR $joinedTitle = ?", [$normalized, $joinedQuery]];
+        }
+        $tiers[] = ["products.search_name LIKE ? ESCAPE '!'", [$literal.'%']];
+        if ($normalized !== '') {
+            $tiers[] = ["$title LIKE ?", [$normalized.'%']];
+        }
+        // Require a substantial fragment before matching across a removed word boundary.
+        if ($checkJoinedPartial) {
+            $tiers[] = ["$joinedTitle LIKE ?", [$joinedQuery.'%']];
+        }
+        $tiers[] = ["products.search_name LIKE ? ESCAPE '!'", ['%'.$literal.'%']];
+        if ($normalized !== '') {
+            $tiers[] = ["$title LIKE ?", ['%'.$normalized.'%']];
+        }
+        if ($checkJoinedPartial) {
+            $tiers[] = ["$joinedTitle LIKE ?", ['%'.$joinedQuery.'%']];
+        }
+        if ($significant !== '' && $significant !== $normalized) {
+            $tiers[] = ["$title LIKE ? OR $joinedTitle = ?", ['%'.$significant.'%', str_replace(' ', '', $significant)]];
+        }
+
+        $branches = [];
+        $bindings = [];
+        foreach ($tiers as $position => [$condition, $values]) {
+            $branches[] = "WHEN $condition THEN $position";
+            array_push($bindings, ...$values);
+        }
+        $matchRank = 'CASE '.implode(' ', $branches).' END';
+
+        $query->where(function (Builder $matches) use ($matchRank, $bindings, $significant, $checkSpelling, $checkPhrase, $tokens): void {
+            $matches->whereRaw("($matchRank) IS NOT NULL", $bindings);
             if ($checkSpelling) {
-                $this->matchWord($matches, $term, 'or', requirePrefix: true);
+                $this->matchWord($matches, $significant, 'or');
             }
             if ($checkPhrase) {
                 $matches->orWhere(function (Builder $phrase) use ($tokens): void {
                     foreach ($tokens as $token) {
-                        $this->matchWord($phrase, $token, 'and');
+                        $this->matchWord($phrase, $token, 'and', phrase: true);
                     }
                 });
             }
         });
 
         if ($rank) {
-            $query->orderByRaw(
-                "CASE WHEN products.search_name = ? THEN 0
-                WHEN products.search_name LIKE ? ESCAPE '!' THEN 1
-                WHEN products.search_name LIKE ? ESCAPE '!' THEN 2 ELSE 3 END",
-                [$term, $prefix, $substring]
-            );
-            if ($checkSimilarity || $checkSpelling) {
-                $query->orderByRaw('word_similarity(?, products.search_name) DESC', [$term]);
+            $query->orderByRaw("$matchRank NULLS LAST", $bindings);
+            if ($checkSpelling || $checkPhrase) {
+                $query->orderByRaw('word_similarity(?, products.search_name) DESC', [$significant]);
             }
         }
     }
 
-    private function matchWord(Builder $query, string $token, string $boolean, bool $requirePrefix = false): void
+    private function matchWord(Builder $query, string $token, string $boolean, bool $phrase = false): void
     {
         $condition = 'word LIKE ?';
         $bindings = [$token.'%'];
-        if (mb_strlen($token) >= 4) {
+        $length = mb_strlen($token);
+        if ($length >= 4) {
             $edit = 'levenshtein_less_equal(word, ?, 1) <= 1';
-            if ($requirePrefix) {
+            if (! $phrase) {
                 $edit = 'left(word, 2) = ? AND '.$edit;
                 $bindings[] = mb_substr($token, 0, 2);
             }
             $condition .= " OR ($edit) OR word = ANY(string_to_array(?, '|'))";
             $bindings[] = $token;
             $bindings[] = $this->adjacentTranspositions($token);
+        }
+        if ($phrase && $length === 3) {
+            // Short forms such as "sky" can match "skies" when the rest of the phrase also matches.
+            $condition .= ' OR (left(word, 2) = ? AND word_similarity(?, word) >= 0.5)';
+            $bindings[] = mb_substr($token, 0, 2);
+            $bindings[] = $token;
         }
 
         $query->whereRaw(
