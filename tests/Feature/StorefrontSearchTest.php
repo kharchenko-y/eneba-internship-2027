@@ -46,7 +46,7 @@ class StorefrontSearchTest extends DatabaseTestCase
             foreach (array_unique([
                 $title, $partial, $typo, $slug, str_replace(' ', '', $title),
                 "  \t".str_replace(' ', " \t ", mb_strtoupper($title))." \n",
-                $title.' 2', $title.' '.$products[$slug],
+                $title.' 2', $title.' '.$products[$slug], 'Find '.$title.' online',
             ]) as $query) {
                 $cases[$query] = [$slug];
             }
@@ -74,6 +74,7 @@ class StorefrontSearchTest extends DatabaseTestCase
             'hoursonata' => ['blue-hour-sonata'], 'red wake' => ['redwake'], 'brass wood' => ['brasswood'],
             'amber' => ['amber-express'], 'ember' => ['ember-archive'], 'tra' => ['foxglove-trail', 'tidal-trade'],
             'past' => [], 'witch' => [], 'nein snowfall' => [], 'frost toothpaste' => [], 'amber car' => [],
+            'neon refrigerator' => [], 'dusk sky' => [],
             'xyzzq toothpaste' => [], 'steam' => [], 'ps5' => [], '42' => [], '%_' => [],
         ]);
 

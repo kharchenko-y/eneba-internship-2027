@@ -134,6 +134,10 @@ class StorefrontCatalog
         if ($checkJoinedPartial) {
             $tiers[] = ["$joinedTitle LIKE ?", ['%'.$joinedQuery.'%']];
         }
+        if ($normalized !== '') {
+            // Extra words are safe when the query still contains a complete title at word boundaries.
+            $tiers[] = ["char_length($title) >= 4 AND strpos(?, ' ' || $title || ' ') > 0", [' '.$normalized.' ']];
+        }
         if ($significant !== '' && $significant !== $normalized) {
             $tiers[] = ["$title LIKE ? OR $joinedTitle = ?", ['%'.$significant.'%', str_replace(' ', '', $significant)]];
         }
