@@ -159,6 +159,7 @@ button.button:disabled { opacity: .58; }
   background: var(--field); color: #f9f5ff; padding: .55rem .65rem; min-height: 2.55rem;
 }
 .price-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: .35rem; }
+.price-fields input::placeholder { color: var(--muted); opacity: 1; }
 .reset-button { background: none; border: 0; color: var(--violet); padding: .4rem; text-decoration: underline; text-underline-offset: .15em; }
 .inline-error { color: #ffc0cf; line-height: 1.45; }
 .results-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; color: var(--muted); }

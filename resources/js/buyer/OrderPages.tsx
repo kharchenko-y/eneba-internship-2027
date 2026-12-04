@@ -34,7 +34,7 @@ function History() {
                 {order.titles.length > 0 && <strong className="history-title">
                   {order.titles[0]}{order.titles.length > 1 && ` + ${order.titles.length - 1} more`}
                 </strong>}
-                <small className="buyer-muted">Order #{order.id} · {dates.format(new Date(order.created_at))} · {order.item_count} {order.item_count === 1 ? 'game' : 'games'}</small>
+                <small className="buyer-muted">Order #{order.id} · {dates.format(new Date(order.created_at))} · {order.item_count}&nbsp;{order.item_count === 1 ? 'game' : 'games'}</small>
               </span>
               <strong className="buy-price">{money(order.total_cents)}</strong><ArrowRight size={17} aria-hidden="true" />
             </Link>
