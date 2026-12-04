@@ -97,7 +97,7 @@ export async function verifyDeployment({
   assert([homepage, await search.text(), await deepLink.text()].every((html) => html.includes('id="catalog-root"')),
     'A storefront route did not serve the React shell.');
   assert(Array.isArray(home.blocks) && home.blocks.every((block) =>
-    typeof block.slug === 'string' && ['banner', 'featured', 'deals'].includes(block.type)
+    typeof block.slug === 'string' && ['banner', 'platforms', 'featured', 'deals', 'under-10', 'best-sellers'].includes(block.type)
     && typeof block.title === 'string' && block.source?.startsWith('/api/homepage/blocks/')),
   'The homepage layout response has an invalid shape.');
   assert(Array.isArray(catalog.products) && catalog.products.every(listing) && Number.isSafeInteger(catalog.pagination?.total),

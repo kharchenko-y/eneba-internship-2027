@@ -44,7 +44,7 @@ test('release preflight accepts a named restock and rejects malformed batch name
   }
 });
 
-function publicResponses({ cookie = false, failAsset = false, neverCurrent = false, orderLeak = false } = {}) {
+function publicResponses({ cookie = false, failAsset = false, neverCurrent = false, orderLeak = false, invalidBlock = false } = {}) {
   const calls = [];
   let versionPolls = 0;
   const shell = '<div id="catalog-root"></div><script src="/build/assets/app.js"></script><link href="/build/assets/app.css">';
@@ -58,7 +58,10 @@ function publicResponses({ cookie = false, failAsset = false, neverCurrent = fal
         case '/api/version': return Response.json({ sha: ++versionPolls > 1 && !neverCurrent ? sha : 'b'.repeat(40) });
         case '/': case '/search': case '/product/neon-divide': case '/login': case '/checkout': case '/orders': return new Response(shell);
         case '/up': return new Response('ready');
-        case '/api/homepage': return Response.json({ blocks: [] });
+        case '/api/homepage': return Response.json({
+          blocks: ['banner', 'platforms', 'featured', 'deals', 'under-10', invalidBlock ? 'unknown' : 'best-sellers']
+            .map((type) => ({ slug: type, type, title: type, source: `/api/homepage/blocks/${type}/${type}` })),
+        });
         case '/api/products': return Response.json({ products: [product], pagination: { total: 1 } }, {
           headers: cookie ? { 'Set-Cookie': 'session=fixture' } : {},
         });
@@ -87,11 +90,12 @@ test('the release waits for the exact version before checking stateless endpoint
   assert.ok(calls.includes('/build/assets/app.css'));
 });
 
-test('release verification fails for a stale SHA, a cookie, or a broken asset', async () => {
+test('release verification fails for an invalid SHA, response shape, cookie or asset', async () => {
   for (const [fixture, expected] of [
     [{ neverCurrent: true }, /did not attest/],
     [{ cookie: true }, /unexpectedly produced a session cookie/],
     [{ failAsset: true }, /app.css returned HTTP 503/],
+    [{ invalidBlock: true }, /homepage layout response has an invalid shape/],
     [{ orderLeak: true }, /did not reject an unauthenticated request/],
   ]) {
     await assert.rejects(verifyDeployment({
