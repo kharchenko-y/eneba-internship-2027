@@ -6,7 +6,7 @@ An indie game marketplace for the Eneba internship assignment. Laravel serves th
 
 Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/) or follow the local setup below to try this revision. The first public request can take a moment while the free Render instance wakes up.
 
-1. Browse the homepage or search for Neon Divide. In this revision, a platform shortcut opens a filtered catalog and `nein divde` also finds Neon Divide.
+1. Browse featured games, filter by platform or open Games under €10. In this revision, typing `nein divde` suggests Neon Divide with its starting price. Suggestions search the whole catalog. You can clear catalog filters and keep your search text.
 2. On the product page, compare seller prices, ratings and availability. Choose an available seller and add the offer to your cart. The selected offer is shareable from the product URL. On a phone, the seller list comes before Add to cart.
 3. Review the cart and sign in or register with a throwaway email address and a demo-only password. Checkout shows the chosen seller, platform, activation region and total.
 4. Decline the simulated payment to see the recoverable error, then approve it. Open Orders to revisit the receipt and copy the demo key. Ember Archive demonstrates the sold-out state.

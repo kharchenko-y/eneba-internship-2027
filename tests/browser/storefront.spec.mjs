@@ -23,7 +23,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(page.getByRole('group', { name: 'Applied filters' })).toContainText('Steam');
     await expect(page.getByRole('heading', { name: 'Hollow Atlas' })).toHaveCount(0);
     await page.getByLabel('Sort games').selectOption('price-asc');
-    const search = page.getByRole('searchbox', { name: 'Search games' });
+    const search = page.getByRole('combobox', { name: 'Search games' });
     await search.fill('neon ');
     await expect(page).toHaveURL(/q=neon(?:&|$)/);
     await expect(search).toHaveValue('neon ');
@@ -33,6 +33,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(page).toHaveURL(/q=neon\+divid/);
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible();
     await expect(page).toHaveTitle('Search results – Night Arcade');
+    await search.press('Escape');
     await page.getByRole('link', { name: /Neon Divide/ }).click();
     await expect(page.getByRole('heading', { name: 'Neon Divide' })).toBeVisible();
     await expect(page).toHaveTitle('Neon Divide – Night Arcade');
@@ -55,7 +56,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await expect(alternative).toBeChecked();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible();
-    await expect(page.getByRole('searchbox', { name: 'Search games' })).toHaveValue('neon divid');
+    await expect(page.getByRole('combobox', { name: 'Search games' })).toHaveValue('neon divid');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
 }
