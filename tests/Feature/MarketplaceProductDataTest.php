@@ -70,6 +70,45 @@ class MarketplaceProductDataTest extends DatabaseTestCase
             }
         }
         $this->assertSame(['neon-divide', 'orbit-wreckers', 'winter-post'], array_column($this->getJson($sales)->assertOk()->json('products'), 'slug'));
+
+        $this->postJson('/api/checkout', [
+            'request_id' => (string) Str::uuid(), 'simulation' => 'approve',
+            'items' => [['offer_id' => $this->offer('winter-post', 399), 'price_cents' => 399]],
+        ], ['X-Buyer-ID' => (string) $buyer->id])->assertCreated();
+        $this->assertSame(['winter-post', 'neon-divide', 'orbit-wreckers'], array_column($this->getJson($sales)->assertOk()->json('products'), 'slug'));
+    }
+
+    public function test_marketplace_upgrade_preserves_buyer_records_and_existing_homepage_settings(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        $buyer = User::create(['name' => 'Buyer', 'email' => 'upgrade@example.com', 'password' => Hash::make('valid-test-password')]);
+        $this->actingAs($buyer);
+        $order = $this->postJson('/api/checkout', [
+            'request_id' => (string) Str::uuid(), 'simulation' => 'approve',
+            'items' => [['offer_id' => $this->offer('neon-divide', 1299), 'price_cents' => 1299]],
+        ], ['X-Buyer-ID' => (string) $buyer->id])->assertCreated()->json('order');
+
+        $migration = require database_path('migrations/2026_12_04_000010_enrich_marketplace.php');
+        $migration->down();
+        DB::table('homepage_blocks')->whereIn('slug', ['under-10', 'best-sellers'])->delete();
+        DB::table('homepage_blocks')->where('slug', 'platforms')->update(['enabled' => false, 'title' => 'Edited platforms']);
+        $ids = DB::table('products')->orderBy('id')->pluck('id', 'slug')->all();
+        $snapshots = [];
+        foreach (['offers', 'users', 'orders', 'order_items', 'digital_keys'] as $table) {
+            $snapshots[$table] = DB::table($table)->orderBy('id')->get()->all();
+        }
+
+        $migration->up();
+        $this->seed(DemoCatalogSeeder::class);
+
+        $this->assertSame($ids, DB::table('products')->orderBy('id')->pluck('id', 'slug')->all());
+        foreach ($snapshots as $table => $snapshot) {
+            $this->assertEquals($snapshot, DB::table($table)->orderBy('id')->get()->all(), $table);
+        }
+        $this->getJson('/api/orders/'.$order['id'])->assertOk()->assertJsonPath('order', $order);
+        $this->assertDatabaseHas('homepage_blocks', ['slug' => 'platforms', 'enabled' => false, 'title' => 'Edited platforms']);
+        $this->getJson('/api/homepage/blocks/under-10/under-10')->assertOk();
+        $this->getJson('/api/homepage/blocks/best-sellers/best-sellers')->assertOk()->assertJsonCount(0, 'products');
     }
 
     private function offer(string $slug, int $price): int
