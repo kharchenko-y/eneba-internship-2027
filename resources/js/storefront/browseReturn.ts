@@ -1,4 +1,4 @@
-import { platforms, regions, type CatalogReturn } from './api';
+import { catalogSorts, genres, platforms, regions, stockLabels, type CatalogReturn } from './api';
 
 const slugPattern = /^[a-z0-9-]+$/;
 const inRange = (value: string, min: number, max: number) => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
@@ -6,9 +6,11 @@ const validators = new Map<string, (value: string) => boolean>([
   ['q', (value) => [...value].length <= 100],
   ['platform', (value) => Object.hasOwn(platforms, value)],
   ['region', (value) => Object.hasOwn(regions, value)],
+  ['genre', (value) => Object.hasOwn(genres, value)],
+  ['stock', (value) => Object.hasOwn(stockLabels, value)],
   ['min_price', (value) => inRange(value, 0, 1000000)],
   ['max_price', (value) => inRange(value, 0, 1000000)],
-  ['sort', (value) => ['relevance', 'featured', 'price-asc', 'price-desc', 'title'].includes(value)],
+  ['sort', (value) => Object.hasOwn(catalogSorts, value)],
   ['page', (value) => inRange(value, 1, 200)],
   ['per_page', (value) => inRange(value, 1, 48)],
 ]);

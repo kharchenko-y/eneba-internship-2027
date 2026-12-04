@@ -3,15 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ProductCard, Status } from './components';
 import { catalogFocusSlug } from './browseReturn';
-import { money, platforms, regions, useApi, type Catalog } from './api';
-
-const sortLabels = {
-  relevance: 'Recommended',
-  featured: 'Featured',
-  'price-asc': 'Price: low to high',
-  'price-desc': 'Price: high to low',
-  title: 'Title A–Z',
-};
+import { catalogFilterKeys, catalogSorts, genres, money, platforms, regions, stockLabels, useApi, type Catalog } from './api';
 
 function updateFilters(params: URLSearchParams, changes: Record<string, string>) {
   const next = new URLSearchParams(params);
@@ -30,11 +22,17 @@ function priceInput(value: string | null) {
 function filterLabels(params: URLSearchParams) {
   const platform = params.get('platform');
   const region = params.get('region');
+  const genre = params.get('genre');
+  const stock = params.get('stock');
   const minimum = priceInput(params.get('min_price'));
   const maximum = priceInput(params.get('max_price'));
+  const selectedLabel = (labels: Record<string, string>, value: string | null) =>
+    value && Object.hasOwn(labels, value) ? labels[value] : null;
   return {
-    platform: platform && platforms[platform],
-    region: region && regions[region],
+    platform: selectedLabel(platforms, platform),
+    region: selectedLabel(regions, region),
+    genre: selectedLabel(genres, genre),
+    stock: selectedLabel(stockLabels, stock),
     min_price: minimum !== '' && 'From ' + money(Number(minimum) * 100),
     max_price: maximum !== '' && 'Up to ' + money(Number(maximum) * 100),
   };
@@ -49,7 +47,7 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
   const reset = () => {
     setError('');
     restoreFocus();
-    onChange(updateFilters(params, { platform: '', region: '', min_price: '', max_price: '' }));
+    onChange(updateFilters(params, Object.fromEntries(catalogFilterKeys.map((key) => [key, '']))));
   };
 
   function restoreFocus() {
@@ -72,6 +70,8 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
     onChange(updateFilters(params, {
       platform: String(data.get('platform') ?? ''),
       region: String(data.get('region') ?? ''),
+      genre: String(data.get('genre') ?? ''),
+      stock: String(data.get('stock') ?? ''),
       min_price: min === '' ? '' : String(Math.round(Number(min) * 100)),
       max_price: max === '' ? '' : String(Math.round(Number(max) * 100)),
     }));
@@ -86,7 +86,7 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
         <ChevronRight className={expanded ? 'expanded' : ''} size={16} aria-hidden="true" />
       </button>
       <form className={expanded ? 'filter-fields open' : 'filter-fields'} id="catalog-filters"
-        key={['platform', 'region', 'min_price', 'max_price'].map((key) => params.get(key) ?? '').join('|')} onSubmit={apply}>
+        key={catalogFilterKeys.map((key) => params.get(key) ?? '').join('|')} onSubmit={apply}>
         <label><span id="platform-label">Platform</span>
           <select name="platform" aria-labelledby="platform-label" defaultValue={params.get('platform') ?? ''}>
             <option value="">All platforms</option>
@@ -97,6 +97,18 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
           <select name="region" aria-labelledby="region-label" defaultValue={params.get('region') ?? ''}>
             <option value="">All regions</option>
             {Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label><span>Genre</span>
+          <select name="genre" defaultValue={params.get('genre') ?? ''}>
+            <option value="">All genres</option>
+            {Object.entries(genres).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label><span>Availability</span>
+          <select name="stock" defaultValue={params.get('stock') ?? ''}>
+            <option value="">Any availability</option>
+            {Object.entries(stockLabels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
         <fieldset>
@@ -122,6 +134,7 @@ export function CatalogPage() {
   const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
   const query = params.get('q');
   usePageTitle(query ? 'Search results' : 'Game catalog');
+  const sort = params.get('sort') ?? 'relevance';
   const resetSettings = () => setParams(new URLSearchParams(query ? { q: query.trim().slice(0, 100) } : {}));
   const active = Object.entries(filterLabels(params)).filter(([, label]) => Boolean(label));
   const toolbar = useRef<HTMLDivElement>(null);
@@ -163,9 +176,10 @@ export function CatalogPage() {
               : 'Games'}</span>
             <label className="sort-control"><ArrowDownUp size={16} aria-hidden="true" />
               <span className="sr-only" id="sort-label">Sort games</span>
-              <select aria-labelledby="sort-label" value={params.get('sort') ?? 'relevance'}
+              <select aria-labelledby="sort-label" value={!query && sort === 'relevance' ? 'featured' : sort}
                 onChange={(event) => setParams(updateFilters(params, { sort: event.target.value }))}>
-                {Object.entries(sortLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                {Object.entries(catalogSorts).filter(([value]) => query || value !== 'relevance')
+                  .map(([value, name]) => <option key={value} value={value}>{name}</option>)}
               </select>
             </label>
           </div>

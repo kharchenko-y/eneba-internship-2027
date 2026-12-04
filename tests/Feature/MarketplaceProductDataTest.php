@@ -41,6 +41,20 @@ class MarketplaceProductDataTest extends DatabaseTestCase
             ->assertJsonPath('product.developer', null)->assertJsonPath('product.release_date', null)->assertJsonPath('product.languages', []);
     }
 
+    public function test_genre_and_stock_filters_combine_with_the_existing_catalog_scope(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+        $sold = '/api/products?genre=puzzle&stock=sold-out&platform=steam&region=europe';
+        $this->getJson($sold)->assertOk()->assertJsonCount(1, 'products')->assertJsonPath('products.0.slug', 'ember-archive');
+        $this->getJson($sold.'&max_price=1000')->assertOk()->assertJsonCount(0, 'products');
+        $this->getJson('/api/products?genre=puzzle&stock=in-stock&q=ember')->assertOk()->assertJsonCount(0, 'products');
+        $this->getJson('/api/products?genre=puzzle&stock=in-stock&platform=gog&sort=price-asc')->assertOk()
+            ->assertJsonCount(2, 'products')->assertJsonPath('products.0.slug', 'clockwork-apiary')
+            ->assertJsonPath('products.1.slug', 'alien-bloom');
+        $this->getJson('/api/products?genre=unknown&stock=unavailable')->assertUnprocessable()
+            ->assertJsonValidationErrors(['genre', 'stock']);
+    }
+
     public function test_listings_count_available_offers_and_use_the_cheapest_live_prices(): void
     {
         $this->seed(DemoCatalogSeeder::class);

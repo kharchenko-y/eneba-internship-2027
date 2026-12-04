@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { requestMessage } from '../buyer/client';
 import { useAuth, useCart } from '../buyer/state';
-import { money, platforms, regions, type CatalogReturn, type Listing, type Offer } from './api';
+import { catalogFilterKeys, money, platforms, regions, type CatalogReturn, type Listing, type Offer } from './api';
 import { SearchSuggestions } from './SearchSuggestions';
 
 function searchQuery(params: URLSearchParams, query: string) {
@@ -68,7 +68,7 @@ export function Header() {
           <span>Night<span className="brand-accent"> Arcade</span></span>
         </Link>
         <SearchSuggestions query={draft} onQuery={setDraft} onSubmit={() => search()} onGlobalSearch={() => search(true)}
-          filtered={catalog && ['platform', 'region', 'min_price', 'max_price'].some((key) => params.has(key))}
+          filtered={catalog && catalogFilterKeys.some((key) => params.has(key))}
           onSelect={(product) => navigate('/product/' + encodeURIComponent(product.slug))} />
         <nav className="buyer-actions" aria-label="Buyer navigation">
           <Link to="/cart" className="action-link" aria-label={`Cart, ${cart.items.length} ${cart.items.length === 1 ? 'offer' : 'offers'}`}>

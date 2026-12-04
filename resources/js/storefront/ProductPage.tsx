@@ -6,19 +6,8 @@ import { usePageTitle } from '../usePageTitle';
 import { activationGuide, demoActivationNote, regionCompatibility } from './activationGuidance';
 import { LocalImage, ProductCard, Status, Tags } from './components';
 import { productCatalogReturn } from './browseReturn';
-import { money, platforms, useApi, type Offer, type Product, type ProductMetadata } from './api';
+import { genres, money, platforms, useApi, type Offer, type Product, type ProductMetadata } from './api';
 import './product-detail.css';
-
-const genres: Record<string, string> = {
-  action: 'Action',
-  adventure: 'Adventure',
-  simulation: 'Simulation',
-  strategy: 'Strategy',
-  platformer: 'Platformer',
-  puzzle: 'Puzzle',
-  rpg: 'RPG',
-  rhythm: 'Rhythm',
-};
 
 const releaseDate = new Intl.DateTimeFormat('en-IE', { dateStyle: 'long', timeZone: 'UTC' });
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });

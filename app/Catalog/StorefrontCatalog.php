@@ -11,6 +11,10 @@ class StorefrontCatalog
 {
     public const PLATFORMS = ['steam', 'gog', 'xbox', 'playstation'];
     public const REGIONS = ['global', 'europe', 'north-america'];
+
+    public const GENRES = ['action', 'adventure', 'simulation', 'strategy', 'platformer', 'puzzle', 'rpg', 'rhythm'];
+
+    public const STOCK_FILTERS = ['in-stock', 'sold-out'];
     public const SORTS = ['relevance', 'featured', 'price-asc', 'price-desc', 'title'];
 
     public function search(array $filters): LengthAwarePaginator
@@ -23,12 +27,19 @@ class StorefrontCatalog
             $this->applySearch($query, $term, $sort === 'relevance');
         }
 
-        foreach (['platform', 'region'] as $field) {
+        foreach (['platform', 'region', 'genre'] as $field) {
             if (isset($filters[$field])) {
                 $query->where("products.$field", $filters[$field]);
             }
         }
 
+        if (($filters['stock'] ?? null) === 'in-stock') {
+            $query->whereNotNull('best.price_cents');
+        } elseif (($filters['stock'] ?? null) === 'sold-out') {
+            $query->whereNull('best.price_cents')->whereExists(
+                DB::table('offers')->selectRaw('1')->whereColumn('offers.product_id', 'products.id')
+            );
+        }
         if (isset($filters['min_price'])) {
             $query->where('best.price_cents', '>=', $filters['min_price']);
         }

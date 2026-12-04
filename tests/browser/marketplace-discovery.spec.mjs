@@ -178,6 +178,34 @@ test('direct product links and malformed return state use the same-app catalog f
   await expect(page.getByRole('main')).toBeFocused();
 });
 
+test('genre and availability filters preserve query and browse return with a clear sort vocabulary', async ({ page }) => {
+  await page.goto('/search');
+  const sort = page.getByLabel('Sort games');
+  await expect(sort.locator('option:checked')).toHaveText('Most popular');
+  await expect(sort.getByRole('option', { name: 'Best match' })).toHaveCount(0);
+  await page.goto('/search?q=ember&platform=steam&region=europe');
+  await expect(sort.locator('option:checked')).toHaveText('Best match');
+  await page.getByLabel('Genre').selectOption('puzzle');
+  await page.getByLabel('Availability').selectOption('sold-out');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const scoped = '/search?q=ember&platform=steam&region=europe&genre=puzzle&stock=sold-out';
+  await expect(page).toHaveURL(new URL(scoped, page.url()).href);
+  await expect(page.getByRole('button', { name: 'Remove filter: Puzzle' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove filter: Sold out' })).toBeVisible();
+  const card = page.getByRole('link', { name: /Ember Archive/ });
+  await card.click();
+  await page.getByRole('link', { name: 'Back to catalog' }).click();
+  await expect(page).toHaveURL(new URL(scoped, page.url()).href);
+  await expect(card).toBeFocused();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(page).toHaveURL(/\/search\?q=ember$/);
+  await expect(card).toBeVisible();
+  await page.goto('/search?q=ember&genre=__proto__');
+  await page.getByRole('button', { name: 'Reset settings' }).click();
+  await expect(page).toHaveURL(/\/search\?q=ember$/);
+  await expect(card).toBeVisible();
+});
+
 test.describe('mobile discovery', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 

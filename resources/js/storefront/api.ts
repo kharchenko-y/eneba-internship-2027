@@ -124,5 +124,19 @@ export const regions: Record<string, string> = {
   'north-america': 'North America',
 };
 
+export const genres: Record<string, string> = {
+  action: 'Action', adventure: 'Adventure', simulation: 'Simulation', strategy: 'Strategy',
+  platformer: 'Platformer', puzzle: 'Puzzle', rpg: 'RPG', rhythm: 'Rhythm',
+};
+
+export const stockLabels: Record<string, string> = { 'in-stock': 'In stock', 'sold-out': 'Sold out' };
+
+export const catalogFilterKeys = ['platform', 'region', 'genre', 'stock', 'min_price', 'max_price'] as const;
+
+export const catalogSorts = {
+  relevance: 'Best match', featured: 'Most popular',
+  'price-asc': 'Price: low to high', 'price-desc': 'Price: high to low', title: 'Title A–Z',
+};
+
 const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
 export const money = (cents: number) => euros.format(cents / 100);
