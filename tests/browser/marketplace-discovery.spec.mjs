@@ -20,6 +20,47 @@ test('homepage exposes real starting prices above the fold and links to useful b
   await expect(page.getByRole('button', { name: /Remove filter: Up to €9.99/ })).toBeVisible();
 });
 
+test('catalog cards update their price and discount as the available offers change', async ({ page }) => {
+  let available = 2;
+  await page.route((url) => url.pathname === '/api/products' && url.searchParams.get('q') === 'neon', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (available < 2) {
+      Object.assign(data.products[0], {
+        price_cents: available === 1 ? 1499 : null,
+        original_price_cents: null,
+        in_stock_offer_count: available,
+      });
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto('/search?q=neon');
+  const card = page.getByRole('link', { name: /Neon Divide/ });
+  await expect(card).toContainText('From €12.99');
+  await expect(card.locator('.card-discount')).toHaveText('−35%');
+  await expect(card).toContainText('2 offers');
+  available = 1;
+  await page.reload();
+  await expect(card).toContainText('From €14.99');
+  await expect(card).toContainText('1 offer');
+  await expect(card.locator('.card-discount')).toHaveCount(0);
+  available = 0;
+  await page.reload();
+  await expect(card).toContainText('Sold out');
+  await expect(card.locator('.card-price strong')).toHaveCount(0);
+  await expect(card.locator('.card-discount')).toHaveCount(0);
+});
+
+test('submitting a scoped catalog search keeps the active filters', async ({ page }) => {
+  await page.goto('/search?platform=gog&region=global');
+  const search = searchField(page);
+  await search.fill('verdent circuit');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/search\?platform=gog&region=global&q=verdent\+circuit$/);
+  await expect(page.getByRole('link', { name: /Verdant Circuit/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Applied filters' })).toContainText('Global');
+});
+
 test('a banner failure retains the homepage heading and the independent shelves', async ({ page }) => {
   const banner = '**/api/homepage/blocks/discover/banner';
   await page.route(banner, (route) => route.fulfill({ status: 503, json: { message: 'Fixture failure' } }));
