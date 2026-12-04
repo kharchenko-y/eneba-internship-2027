@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Database\Seeders\DemoCatalogSeeder;
+use Database\Seeders\DemoProductSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -11,6 +12,35 @@ use Tests\DatabaseTestCase;
 
 class MarketplaceProductDataTest extends DatabaseTestCase
 {
+    public function test_fresh_demo_seed_exposes_valid_metadata_for_exactly_the_24_storefront_slugs(): void
+    {
+        $this->seed(DemoProductSeeder::class);
+        $this->seed(DemoCatalogSeeder::class);
+        $fixture = require database_path('data/product-details-v1.php');
+        $slugs = DB::table('products')->whereNotNull('game_name')->pluck('slug')->all();
+        $this->assertCount(24, $fixture);
+        $this->assertEqualsCanonicalizing(array_keys($fixture), $slugs);
+
+        foreach ($fixture as $slug => $details) {
+            $this->assertContains($details['genre'], ['action', 'adventure', 'simulation', 'strategy', 'platformer', 'puzzle', 'rpg', 'rhythm']);
+            $this->assertNotSame('', trim($details['developer']));
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $details['release_date']);
+            $this->assertSame($details['release_date'], $date === false ? null : $date->format('Y-m-d'));
+            $this->assertNotEmpty($details['languages']);
+            $this->assertSame($details['languages'], array_values(array_unique($details['languages'])));
+            foreach ($details['languages'] as $language) {
+                $this->assertMatchesRegularExpression('/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2}|-[0-9]{3})?$/D', $language);
+            }
+            $response = $this->getJson('/api/products/'.$slug)->assertOk();
+            foreach ($details as $field => $value) {
+                $response->assertJsonPath('product.'.$field, $value);
+            }
+        }
+
+        $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.genre', null)
+            ->assertJsonPath('product.developer', null)->assertJsonPath('product.release_date', null)->assertJsonPath('product.languages', []);
+    }
+
     public function test_listings_count_available_offers_and_use_the_cheapest_live_prices(): void
     {
         $this->seed(DemoCatalogSeeder::class);
@@ -99,7 +129,13 @@ class MarketplaceProductDataTest extends DatabaseTestCase
         }
 
         $migration->up();
+        $this->getJson('/api/products/neon-divide')->assertOk()->assertJsonPath('product.genre', 'action')
+            ->assertJsonPath('product.languages', ['en', 'de', 'fr', 'es', 'pt-BR', 'ja']);
+        $this->assertSame(24, DB::table('products')->whereNotNull('genre')->whereNotNull('developer')
+            ->whereNotNull('release_date')->whereNotNull('languages')->count());
+        DB::table('products')->where('slug', 'neon-divide')->update(['developer' => 'Edited studio']);
         $this->seed(DemoCatalogSeeder::class);
+        $this->getJson('/api/products/neon-divide')->assertOk()->assertJsonPath('product.developer', 'Edited studio');
 
         $this->assertSame($ids, DB::table('products')->orderBy('id')->pluck('id', 'slug')->all());
         foreach ($snapshots as $table => $snapshot) {
