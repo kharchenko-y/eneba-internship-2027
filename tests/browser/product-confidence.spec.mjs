@@ -47,11 +47,7 @@ test('the v1 product details fixture copy is complete and well-formed for all 24
   }
 });
 
-// Real-backend check: runs only once the joined API returns the agreed fields.
 test('the joined product API serves the v1 metadata and contract-shaped related games for all 24 slugs', async ({ request }) => {
-  const probe = await (await request.get('/api/products/neon-divide')).json();
-  test.skip(!('genre' in probe.product) || !('related' in probe),
-    'Backend metadata and related products are not integrated on this branch; verified against the synthetic fixture only.');
   const catalog = await (await request.get('/api/products?per_page=48')).json();
   expect(catalog.products.map((item) => item.slug).sort()).toEqual([...slugs].sort());
   for (const slug of slugs) {
@@ -69,54 +65,14 @@ test('the joined product API serves the v1 metadata and contract-shaped related 
   }
 });
 
-// SYNTHETIC CONTRACT FIXTURE. Until the backend returns the agreed product
-// metadata, related list and in_stock_offer_count, fill only the missing fields
-// in real /api/products/{slug} responses. Offers, selection, price and stock
-// still come from the real API. Related games follow the contract ranking:
-// in stock, not self, shared platform plus shared genre, then popularity and ID
-// (the catalog's default order).
-async function useProductContract(page) {
-  const synthetic = { used: false };
-  let listings;
-  await page.route(/\/api\/products\/[^/?]+$/, async (route) => {
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-    const body = await response.json();
-    const slug = body.product.slug;
-    if (!('genre' in body.product)) {
-      synthetic.used = true;
-      Object.assign(body.product, productDetailsV1[slug] ?? { genre: null, developer: null, release_date: null, languages: [] });
-    }
-    if (!('in_stock_offer_count' in body.product)) {
-      body.product.in_stock_offer_count = body.offers.filter((offer) => offer.in_stock).length;
-    }
-    if (!('related' in body)) {
-      synthetic.used = true;
-      listings ??= (await (await page.request.get('/api/products?per_page=48')).json()).products;
-      const self = productDetailsV1[slug];
-      body.related = listings
-        .map((item, order) => ({ item, order, score: Number(item.platform === body.product.platform)
-          + Number(productDetailsV1[item.slug]?.genre === self?.genre) }))
-        .filter(({ item }) => item.slug !== slug && item.price_cents !== null)
-        .sort((a, b) => b.score - a.score || a.order - b.order)
-        .slice(0, 4)
-        .map(({ item }) => ({ in_stock_offer_count: 1, ...item }));
-    }
-    await route.fulfill({ response, json: body });
-  });
-  return synthetic;
-}
-
 async function noHorizontalOverflow(page, width) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 test('desktop product page explains details, compatibility, offer cues and related games', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const synthetic = await useProductContract(page);
   await page.goto('/product/dusk-harbor');
   await expect(page.getByRole('heading', { name: 'Dusk Harbor', level: 1 })).toBeVisible();
-  if (synthetic.used) testInfo.annotations.push({ type: 'fixture', description: 'Metadata and related games came from the synthetic contract fixture.' });
 
   const details = page.getByRole('region', { name: 'Game details' });
   await expect(details).toContainText('Adventure');
@@ -170,7 +126,6 @@ test('mobile product page puts the comparison first and Add to cart within the f
   });
   const page = await context.newPage();
   try {
-    await useProductContract(page);
     await page.goto('/product/dusk-harbor');
     const offers = page.getByRole('region', { name: 'Seller offers' });
     const add = page.getByRole('button', { name: 'Add to cart' });
@@ -197,7 +152,6 @@ test('mobile product page puts the comparison first and Add to cart within the f
 test('a sold-out product shows no cues or purchase control and keeps its compatibility guidance', async ({ page }, testInfo) => {
   for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 }]) {
     await page.setViewportSize(viewport);
-    await useProductContract(page);
     await page.goto('/product/ember-archive');
     await expect(page.getByText('All offers are sold out.')).toBeVisible();
     await expect(page.getByRole('radio', { name: /Moonbase Keys.*Sold out/ })).toBeDisabled();
@@ -210,12 +164,10 @@ test('a sold-out product shows no cues or purchase control and keeps its compati
     await expect(page.getByRole('region', { name: 'Game details' })).toContainText('Cinderpage Interactive');
     await noHorizontalOverflow(page, viewport.width);
     await page.screenshot({ path: testInfo.outputPath(`ember-archive-${viewport.width}.png`), fullPage: true });
-    await page.unrouteAll({ behavior: 'wait' });
   }
 });
 
 test('every platform has activation steps and every region has plain-language wording', async ({ page }) => {
-  await useProductContract(page);
   const cases = [
     ['neon-divide', 'Steam', 'Global.', 'any country'],
     ['verdant-circuit', 'GOG', 'Global.', 'any country'],

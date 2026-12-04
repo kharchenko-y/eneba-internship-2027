@@ -1,10 +1,11 @@
 import { ArrowLeft, Globe2, KeyRound, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useCart } from '../buyer/state';
 import { usePageTitle } from '../usePageTitle';
 import { activationGuide, demoActivationNote, regionCompatibility } from './activationGuidance';
 import { LocalImage, ProductCard, Status, Tags } from './components';
+import { productCatalogReturn } from './browseReturn';
 import { money, platforms, useApi, type Offer, type Product, type ProductMetadata } from './api';
 import './product-detail.css';
 
@@ -118,13 +119,18 @@ function Compatibility({ platform, region }: { platform: string | null; region: 
 
 export function ProductPage() {
   const { slug = '' } = useParams();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const { state, retry } = useApi<Product>('/api/products/' + encodeURIComponent(slug));
   usePageTitle(state.status === 'ready' ? state.data.product.title
     : state.status === 'error' && state.code === 404 ? 'Game not found' : 'Game details');
   const cart = useCart();
   const [message, setMessage] = useState('');
-  const back = <Link className="text-link back-link" to="/search"><ArrowLeft size={17} aria-hidden="true" /> Back to catalog</Link>;
+  const returnTo = productCatalogReturn(location.state, slug);
+  const back = <Link className="text-link back-link" to={{ pathname: '/search', search: returnTo?.search ?? '' }}
+    state={returnTo ? { catalogFocus: returnTo.anchor } : undefined}>
+    <ArrowLeft size={17} aria-hidden="true" /> Back to catalog
+  </Link>;
 
   if (state.status === 'loading') return <main id="content" tabIndex={-1} className="wrap page">{back}<Status>Loading this product…</Status></main>;
   if (state.status === 'error') return (
@@ -171,7 +177,7 @@ export function ProductPage() {
                   setMessage('');
                   const next = new URLSearchParams(params);
                   next.set('offer', String(offer.id));
-                  setParams(next, { replace: true });
+                  setParams(next, { replace: true, state: location.state });
                 }} />)}
             </fieldset>
           </>

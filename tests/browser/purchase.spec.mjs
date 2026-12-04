@@ -130,3 +130,27 @@ test('a stale cart requires price acceptance and blocks a sold-out offer on desk
   await expect(page.getByText('Your cart is empty.')).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
 });
+
+test('the browser cart survives reload and follows updates from another tab', async ({ page, context }) => {
+  const other = await context.newPage();
+  try {
+    await other.goto('/cart');
+    await expect(other.getByText('Your cart is empty.')).toBeVisible();
+    await page.bringToFront();
+    await page.goto('/product/dusk-harbor');
+    const defaultOffer = page.getByRole('radio', { name: /Pixel Harbor/ });
+    await expect(defaultOffer).toBeChecked();
+    await defaultOffer.press('ArrowDown');
+    await expect(page.getByRole('radio', { name: /Afterglow Games/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+    await expect(other.getByRole('article')).toContainText('Afterglow Games');
+    await other.reload();
+    await expect(other.getByRole('article')).toContainText('Afterglow Games');
+    const summary = other.getByRole('complementary').filter({ has: other.getByRole('heading', { name: 'Order summary' }) });
+    await expect(summary).toContainText('€12.99');
+    await other.getByRole('button', { name: /Remove Dusk Harbor/ }).click();
+    await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});

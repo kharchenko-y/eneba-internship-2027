@@ -1,7 +1,8 @@
 import { ArrowDownUp, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ProductCard, Status } from './components';
+import { catalogFocusSlug } from './browseReturn';
 import { money, platforms, regions, useApi, type Catalog } from './api';
 
 const sortLabels = {
@@ -117,12 +118,23 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
   const query = params.get('q');
   usePageTitle(query ? 'Search results' : 'Game catalog');
   const resetSettings = () => setParams(new URLSearchParams(query ? { q: query.trim().slice(0, 100) } : {}));
   const active = Object.entries(filterLabels(params)).filter(([, label]) => Boolean(label));
   const toolbar = useRef<HTMLDivElement>(null);
+  const lastRestored = useRef<string>(null);
+  const anchor = catalogFocusSlug(location.state);
+
+  useEffect(() => {
+    if (!anchor || state.status !== 'ready' || lastRestored.current === location.key) return;
+    lastRestored.current = location.key;
+    const link = document.getElementById('game-' + anchor)?.querySelector<HTMLAnchorElement>('.card-link');
+    link?.focus({ preventScroll: true });
+    link?.scrollIntoView({ block: 'nearest' });
+  }, [anchor, location.key, state.status]);
 
   function removeFilters(keys: string[]) {
     toolbar.current?.focus({ preventScroll: true });

@@ -142,6 +142,40 @@ test('catalog recovers scoped searches and saves their browse context on cards',
   await expect(page.getByRole('link', { name: /Neon Divide/ })).toBeVisible();
 });
 
+test('product return restores the full browse URL and focuses the matching card after seller selection', async ({ page }) => {
+  const search = '/search?q=e&platform=steam&region=global&min_price=1000&max_price=2800&sort=price-asc&page=2&per_page=1';
+  await page.goto(search);
+  const card = page.getByRole('link', { name: /Pelagic Echo/ });
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page.getByRole('heading', { name: 'Pelagic Echo', level: 1 })).toBeVisible();
+  await page.getByRole('radio', { name: /Afterglow Games/ }).check();
+  await expect(page).toHaveURL(/\/product\/pelagic-echo\?offer=\d+$/);
+  const back = page.getByRole('link', { name: 'Back to catalog' });
+  await expect(back).toHaveAttribute('href', search);
+  await back.click();
+  await expect(page).toHaveURL(new URL(search, page.url()).href);
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  await expect(searchField(page)).toHaveValue('e');
+});
+
+test('direct product links and malformed return state use the same-app catalog fallback', async ({ page }) => {
+  await page.goto('/product/dusk-harbor?offer=999999999');
+  const back = page.getByRole('link', { name: 'Back to catalog' });
+  await expect(back).toHaveAttribute('href', '/search');
+  for (const search of ['//example.invalid/search', '?platform=gog&platform=steam', '?max_price=10&min_price=20']) {
+    await page.evaluate((search) => history.replaceState({ ...history.state, usr: { catalogReturn: {
+      search, anchor: 'dusk-harbor',
+    } } }, '', location.href), search);
+    await page.reload();
+    await expect(back).toHaveAttribute('href', '/search');
+  }
+  await back.click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
 test.describe('mobile discovery', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
