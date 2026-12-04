@@ -12,19 +12,6 @@ use Tests\DatabaseTestCase;
 
 class BuyerTest extends DatabaseTestCase
 {
-    public function test_login_throttle_separates_forwarded_clients_in_the_test_ingress(): void
-    {
-        $credentials = ['email' => 'throttle@example.com', 'password' => 'invalid-test-password'];
-        $first = ['X-Forwarded-For' => '192.0.2.10', 'X-Forwarded-Proto' => 'https'];
-        $second = ['X-Forwarded-For' => '192.0.2.11', 'X-Forwarded-Proto' => 'https'];
-
-        for ($count = 0; $count < 5; $count++) {
-            $this->postJson('/api/login', $credentials, $first)->assertUnprocessable();
-        }
-        $this->postJson('/api/login', $credentials, $first)->assertTooManyRequests()->assertHeader('Retry-After');
-        $this->postJson('/api/login', $credentials, $second)->assertUnprocessable();
-    }
-
     public function test_named_restock_replays_without_changing_a_sold_key_and_owned_receipt(): void
     {
         $this->seed(DemoCatalogSeeder::class);

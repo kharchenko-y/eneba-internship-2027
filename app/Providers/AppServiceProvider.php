@@ -15,15 +15,37 @@ class AppServiceProvider extends ServiceProvider
         Vite::useHotFile(storage_path('vite.hot'))
             ->createAssetPathsUsing(fn (string $path): string => '/'.ltrim($path, '/'));
 
-        RateLimiter::for('buyer-access', function (Request $request): array {
-            $email = $request->input('email');
-            $identity = is_string($email) ? mb_strtolower(trim($email)) : '';
-            $ip = $request->ip();
+        RateLimiter::for('buyer-login', function (Request $request): array {
+            $source = $request->ip();
+            $identity = $this->buyerIdentity($request);
+            $limits = [Limit::perMinute(20)->by('login-source:'.$source)];
+
+            // A changing client address must not reset attempts for the same identity.
+            if ($identity !== '') {
+                $limits[] = Limit::perMinute(5)->by('login-identity:'.hash('sha256', $identity));
+            }
+
+            return array_map(static fn (Limit $limit): Limit => $limit->response(
+                static fn (Request $request, array $headers) => response()->json([
+                    'message' => 'Too many sign-in attempts. Wait a minute and try again.',
+                ], 429, $headers + ['Cache-Control' => 'no-store'])
+            ), $limits);
+        });
+
+        RateLimiter::for('buyer-registration', function (Request $request): array {
+            $source = $request->ip();
 
             return [
-                Limit::perMinute(20)->by('buyer-ip:'.$ip),
-                Limit::perMinute(5)->by('buyer-email:'.hash('sha256', $identity.'|'.$ip)),
+                Limit::perMinute(20)->by('registration-source:'.$source),
+                Limit::perMinute(5)->by('registration-identity:'.hash('sha256', $this->buyerIdentity($request).'|'.$source)),
             ];
         });
+    }
+
+    private function buyerIdentity(Request $request): string
+    {
+        $email = $request->input('email');
+
+        return is_string($email) ? mb_strtolower(trim($email)) : '';
     }
 }

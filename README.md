@@ -23,6 +23,8 @@ The focus is the full buyer journey. Seeded sellers and fictional games make sel
 
 The browser stores the cart locally, so it follows the browser rather than the account. Checkout validates price and stock against PostgreSQL. There are no pre-payment stock reservations. A competing purchase can sell the last key before confirmation, in which case the buyer returns to the cart. Session and order data persist in PostgreSQL across deployments.
 
+Sign-in allows five attempts per minute for the normalized email address across client changes, plus a separate 20-attempt limit per source. Registration has its own counters. The identity limit can briefly delay the real account owner after repeated failures against that address. Known and unknown addresses receive the same failed sign-in and retry messages. The limit is covered locally with a database-backed cache. Verification through Render belongs to the next approved release.
+
 ## Local development
 
 Use PHP 8.4 with `pdo_pgsql` and `mbstring`, Composer 2.11, Node 22.23, npm 10.9 and PostgreSQL 18. Create a local demo database such as `catalog` and a separate disposable `catalog_test` database. The database role running migrations needs permission to install `pg_trgm` and `fuzzystrmatch`. Copy `.env.example` to `.env` and set `DB_URL` to your local demo connection.
