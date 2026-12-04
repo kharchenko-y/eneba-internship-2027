@@ -1,10 +1,120 @@
-import { ArrowLeft, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Globe2, KeyRound, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useCart } from '../buyer/state';
 import { usePageTitle } from '../usePageTitle';
-import { LocalImage, OfferRow, Status, Tags } from './components';
-import { money, useApi, type Product } from './api';
+import { activationGuide, demoActivationNote, regionCompatibility } from './activationGuidance';
+import { LocalImage, ProductCard, Status, Tags } from './components';
+import { money, platforms, useApi, type Offer, type Product, type ProductMetadata } from './api';
+import './product-detail.css';
+
+const genres: Record<string, string> = {
+  action: 'Action',
+  adventure: 'Adventure',
+  simulation: 'Simulation',
+  strategy: 'Strategy',
+  platformer: 'Platformer',
+  puzzle: 'Puzzle',
+  rpg: 'RPG',
+  rhythm: 'Rhythm',
+};
+
+const releaseDate = new Intl.DateTimeFormat('en-IE', { dateStyle: 'long', timeZone: 'UTC' });
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
+
+function formatRelease(value: string | null) {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isNaN(date.getTime()) ? null : releaseDate.format(date);
+}
+
+function languageName(tag: string) {
+  try {
+    return languageNames.of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
+}
+
+type Cue = 'lowest' | 'rated';
+
+// Cues only compare offers a buyer can actually choose. The API orders offers
+// by price and then ID, so taking the first match keeps tie-breaks stable.
+export function offerCues(offers: Offer[]) {
+  const cues = new Map<number, Cue[]>();
+  const eligible = offers.filter((offer) => offer.in_stock);
+  if (eligible.length < 2) return cues;
+  const lowest = eligible.reduce((best, offer) => offer.price_cents < best.price_cents ? offer : best);
+  const rated = eligible.reduce((best, offer) => offer.rating_basis_points > best.rating_basis_points ? offer : best);
+  cues.set(lowest.id, ['lowest']);
+  cues.set(rated.id, [...(cues.get(rated.id) ?? []), 'rated']);
+  return cues;
+}
+
+const cueLabels: Record<Cue, string> = { lowest: 'Lowest price', rated: 'Highest rated seller' };
+
+function OfferChoice({ offer, selected, cues, onSelect }: {
+  offer: Offer; selected: boolean; cues: Cue[]; onSelect: () => void;
+}) {
+  return (
+    <label className={'offer-row' + (selected ? ' selected' : '') + (!offer.in_stock ? ' unavailable' : '')}>
+      <input type="radio" name="offer" checked={selected} disabled={!offer.in_stock} onChange={onSelect} />
+      <span className="offer-seller">
+        <strong>{offer.seller}</strong>
+        <small>{(offer.rating_basis_points / 100).toFixed(1)}% positive · {offer.in_stock ? 'In stock' : 'Sold out'}</small>
+        {cues.length > 0 && <span className="offer-cues">
+          {cues.map((cue) => <span key={cue} className={'offer-cue ' + cue}>{cueLabels[cue]}</span>)}
+        </span>}
+      </span>
+      <span className="offer-price">
+        <strong><span className="sr-only">Current price </span>{money(offer.price_cents)}</strong>
+        {offer.original_price_cents !== null && offer.original_price_cents > offer.price_cents
+          && <del><span className="sr-only">Original price </span>{money(offer.original_price_cents)}</del>}
+      </span>
+    </label>
+  );
+}
+
+function ProductFacts({ product }: { product: ProductMetadata }) {
+  const released = formatRelease(product.release_date);
+  const languages = (product.languages ?? []).map(languageName);
+  const facts: [string, string][] = [];
+  if (product.genre) facts.push(['Genre', genres[product.genre] ?? product.genre]);
+  if (product.developer) facts.push(['Developer', product.developer]);
+  if (released) facts.push(['Release date', released]);
+  if (languages.length) facts.push([languages.length === 1 ? 'Language' : `Languages (${languages.length})`, languages.join(', ')]);
+  if (!facts.length) return null;
+
+  return (
+    <section className="pd-card" aria-labelledby="game-details">
+      <h2 id="game-details">Game details</h2>
+      <dl className="pd-facts">
+        {facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </section>
+  );
+}
+
+function Compatibility({ platform, region }: { platform: string | null; region: string | null }) {
+  const guide = activationGuide(platform);
+  const area = regionCompatibility(region);
+  if (!guide && !area) return null;
+
+  return (
+    <section className="pd-card" aria-labelledby="compatibility">
+      <h2 id="compatibility">Compatibility and activation</h2>
+      <dl className="pd-facts">
+        {platform && <div><dt>Platform</dt><dd>{platforms[platform] ?? platform}{guide && `, needs ${guide.account}`}</dd></div>}
+        {area && <div><dt>Activation region</dt><dd><strong>{area.label}.</strong> {area.explanation}</dd></div>}
+      </dl>
+      {guide && <>
+        <h3>How to activate on {guide.store}</h3>
+        <ol className="pd-steps">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      </>}
+      <p className="pd-note">{demoActivationNote}</p>
+    </section>
+  );
+}
 
 export function ProductPage() {
   const { slug = '' } = useParams();
@@ -24,19 +134,24 @@ export function ProductPage() {
   );
 
   const { product, offers, selection } = state.data;
+  const related = state.data.related ?? [];
   const requested = params.get('offer');
   const chosen = requested === null ? undefined : offers.find((offer) => String(offer.id) === requested && offer.in_stock);
   const selected = chosen ?? offers.find((offer) => offer.id === selection.offer_id);
+  const cues = offerCues(offers);
+  const area = regionCompatibility(product.region);
+  const guide = activationGuide(product.platform);
+  const byline = [product.genre && (genres[product.genre] ?? product.genre), product.developer].filter(Boolean).join(' · ');
 
   return (
     <main id="content" tabIndex={-1} className="wrap page product-page">
       {back}
-      <div className="product-detail">
+      <div className="product-detail pd-header">
         <div className="detail-art"><LocalImage path={product.cover_path} eager /></div>
         <div className="detail-copy">
           <h1>{product.title}</h1>
+          {byline && <p className="pd-byline">{byline}</p>}
           <Tags product={product} />
-          {product.platform && <p>Digital key. Check your platform and activation region before buying.</p>}
         </div>
       </div>
       <div className="purchase-layout">
@@ -50,7 +165,8 @@ export function ProductPage() {
             {!selected && <p className="stock-label">All offers are sold out.</p>}
             <fieldset className="offer-list">
               <legend className="sr-only">Choose an available offer</legend>
-              {offers.map((offer) => <OfferRow key={offer.id} offer={offer} selected={selected?.id === offer.id}
+              {offers.map((offer) => <OfferChoice key={offer.id} offer={offer} selected={selected?.id === offer.id}
+                cues={cues.get(offer.id) ?? []}
                 onSelect={() => {
                   setMessage('');
                   const next = new URLSearchParams(params);
@@ -66,6 +182,10 @@ export function ProductPage() {
             <div><small>Selected offer</small><span>{selected.seller}</span></div>
             <strong><span className="sr-only">Current price </span>{money(selected.price_cents)}</strong>
           </div>
+          {(guide || area) && <p className="pd-fit">
+            {guide ? <KeyRound size={16} aria-hidden="true" /> : <Globe2 size={16} aria-hidden="true" />}
+            <span>{[guide && guide.store + ' key', area?.label].filter(Boolean).join(' · ')}</span>
+          </p>}
           <div className="product-actions">
             <button type="button" className="button primary" onClick={() => {
               const result = cart.add({
@@ -80,9 +200,17 @@ export function ProductPage() {
           <small role="status" className="buyer-muted">{message}</small>
         </aside>}
       </div>
-      {product.description && <section className="product-about">
-        <h2>About the game</h2>
-        <p>{product.description}</p>
+      <div className="pd-info">
+        <Compatibility platform={product.platform} region={product.region} />
+        <ProductFacts product={product} />
+        {product.description && <section className="pd-card product-about" aria-labelledby="about-game">
+          <h2 id="about-game">About the game</h2>
+          <p>{product.description}</p>
+        </section>}
+      </div>
+      {related.length > 0 && <section className="pd-related" aria-labelledby="related-games">
+        <h2 id="related-games">Related games</h2>
+        <div className="product-grid">{related.slice(0, 4).map((item) => <ProductCard key={item.id} product={item} />)}</div>
       </section>}
     </main>
   );
