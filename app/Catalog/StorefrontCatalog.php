@@ -64,12 +64,7 @@ class StorefrontCatalog
 
     public function product(string $slug): ?object
     {
-        $product = $this->listings()->addSelect('products.description')->where('products.slug', $slug)->first();
-        if ($product?->slug === 'signal-drift' && $product->title === 'Signal Drift Persistence Check') {
-            $product->title = 'Signal Drift';
-        }
-
-        return $product;
+        return $this->listings()->addSelect('products.description')->where('products.slug', $slug)->first();
     }
 
     public function offers(int $product): Collection
@@ -109,18 +104,19 @@ class StorefrontCatalog
         $substring = '%'.$literal.'%';
         $tokens = preg_split('/\s+/u', $term);
         $multiWord = count($tokens) > 1;
-        $fuzzy = mb_strlen($term) >= 3 && preg_match('/[\p{L}\p{N}]/u', $term) && ! strpbrk($term, '%_!');
+        $checkSimilarity = $multiWord && mb_strlen($term) >= 3
+            && preg_match('/[\p{L}\p{N}]/u', $term) && ! strpbrk($term, '%_!');
         $checkSpelling = preg_match('/\A[\p{L}\p{N}]{4,32}\z/u', $term);
         $checkPhrase = $multiWord && count($tokens) <= 5 && count(array_unique($tokens)) === count($tokens)
             && preg_match('/\A[\p{L}\p{N}]{2,32}(?:\s+[\p{L}\p{N}]{2,32})+\z/u', $term);
 
-        $query->where(function (Builder $matches) use ($substring, $term, $fuzzy, $multiWord, $checkSpelling, $checkPhrase, $tokens): void {
+        $query->where(function (Builder $matches) use ($substring, $term, $checkSimilarity, $checkSpelling, $checkPhrase, $tokens): void {
             $matches->whereRaw("products.search_name LIKE ? ESCAPE '!'", [$substring]);
-            if ($fuzzy && ! $multiWord) {
+            if ($checkSimilarity) {
                 $matches->orWhereRaw('word_similarity(?, products.search_name) >= 0.53', [$term]);
             }
             if ($checkSpelling) {
-                $this->matchWord($matches, $term, 'or');
+                $this->matchWord($matches, $term, 'or', requirePrefix: true);
             }
             if ($checkPhrase) {
                 $matches->orWhere(function (Builder $phrase) use ($tokens): void {
@@ -138,18 +134,23 @@ class StorefrontCatalog
                 WHEN products.search_name LIKE ? ESCAPE '!' THEN 2 ELSE 3 END",
                 [$term, $prefix, $substring]
             );
-            if ($fuzzy) {
+            if ($checkSimilarity || $checkSpelling) {
                 $query->orderByRaw('word_similarity(?, products.search_name) DESC', [$term]);
             }
         }
     }
 
-    private function matchWord(Builder $query, string $token, string $boolean): void
+    private function matchWord(Builder $query, string $token, string $boolean, bool $requirePrefix = false): void
     {
         $condition = 'word LIKE ?';
         $bindings = [$token.'%'];
         if (mb_strlen($token) >= 4) {
-            $condition .= " OR levenshtein_less_equal(word, ?, 1) <= 1 OR word = ANY(string_to_array(?, '|'))";
+            $edit = 'levenshtein_less_equal(word, ?, 1) <= 1';
+            if ($requirePrefix) {
+                $edit = 'left(word, 2) = ? AND '.$edit;
+                $bindings[] = mb_substr($token, 0, 2);
+            }
+            $condition .= " OR ($edit) OR word = ANY(string_to_array(?, '|'))";
             $bindings[] = $token;
             $bindings[] = $this->adjacentTranspositions($token);
         }

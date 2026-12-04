@@ -16,12 +16,16 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.getByRole('button', { name: 'Add to cart' }).press('Enter');
   await page.getByRole('link', { name: 'View cart' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
+  await expect(page).toHaveTitle('Your cart – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('article')).toContainText('Afterglow Games');
   await page.getByRole('link', { name: 'Review checkout' }).press('Enter');
+  await expect(page).toHaveTitle('Checkout – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
   await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  await expect(page).toHaveTitle('Sign in – Night Arcade');
   await page.getByRole('link', { name: 'Create account' }).click();
+  await expect(page).toHaveTitle('Create account – Night Arcade');
   await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   const anonymous = (await page.context().cookies()).find(({ name }) => name.endsWith('_session'));
   expect(anonymous).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
@@ -66,11 +70,13 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   expect(confirmations[0]).toEqual(confirmations[1]);
   const receipt = page.url();
   await expect(page.locator('code')).toHaveText(/^DEMO-/);
+  await expect(page).toHaveTitle(/Order #[1-9]\d* – Night Arcade/);
   await expect(page.getByRole('main')).toContainText('Afterglow Games');
   await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Back to orders' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
+  await expect(page).toHaveTitle('Order history – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Orders', exact: true })).toBeVisible();

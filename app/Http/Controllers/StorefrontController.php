@@ -49,9 +49,10 @@ class StorefrontController
 
     public function productPage(string $slug): View
     {
-        abort_unless(DB::table('products')->where('slug', $slug)->exists(), 404);
+        $title = DB::table('products')->where('slug', $slug)->value('title');
+        abort_if($title === null, 404);
 
-        return view('catalog');
+        return view('catalog', ['pageTitle' => $title]);
     }
 
     public function version(): JsonResponse

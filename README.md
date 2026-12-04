@@ -55,6 +55,8 @@ Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the 
 3. After Catalog CI passes on `main`, dispatch **Release storefront** on `main`. Enable `seed_demo` for the initial storefront release. Later runs default to schema migration and app deploy.
 4. The workflow applies additive migrations, deploys the tested SHA, and waits for `/api/version` to attest that SHA before checking the live HTTPS routes. Free instances can take time to wake up. Apache binds to `0.0.0.0:$PORT` and startup performs no migrations or seeds.
 
-Enable `seed_demo` once for the catalog-polish release to insert the new games and the `catalog-polish-v1` stock batch. To add stock intentionally later, run `php artisan demo:restock <new-batch-name>` in an authorized environment against the target database. A new batch adds ten keys to each stocked demo offer and skips the deliberate sold-out examples. Reusing the batch name is safe after purchases. The command reports inserted counts.
+Enable `seed_demo` once for the catalog-polish release to insert the new games and the `catalog-polish-v1` stock batch. Leave `restock_batch` blank for an ordinary release. To add stock intentionally, enter a new batch name in the approved release workflow. The workflow adds ten keys to each stocked demo offer, skips the deliberate sold-out examples, and reports the inserted count. Reuse the same batch name to retry an interrupted run safely.
+
+The catalog-polish release also includes a migration that corrects the `Signal Drift Persistence Check` title on the original `signal-drift` row. It requires the original row ID and exact old title, so a different title or record is preserved.
 
 The complete development conversations accompany the submission as a separate private archive with an index linking each session to its milestone. Keep that archive and infrastructure credentials outside Git.

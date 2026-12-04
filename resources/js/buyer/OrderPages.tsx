@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { money, useApi } from '../storefront/api';
 import { Status } from '../storefront/components';
+import { usePageTitle } from '../usePageTitle';
 import { BuyerOnly } from './AccountPages';
 import type { Order, OrderReceipt } from './client';
 
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 function History() {
+  usePageTitle('Order history');
   const [parameters] = useSearchParams();
   const page = parameters.get('page') ?? '1';
   const { state, retry } = useApi<{ orders: Order[]; pagination: { page: number; last_page: number } }>(
@@ -74,11 +76,13 @@ function KeyDelivery({ item }: { item: OrderReceipt['items'][number] }) {
 function Receipt() {
   const { order = '' } = useParams();
   const { state, retry } = useApi<{ order: OrderReceipt }>('/api/orders/' + encodeURIComponent(order));
+  const heading = state.status === 'ready' ? 'Order #' + state.data.order.id : 'Order details';
+  usePageTitle(heading);
 
   return (
     <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <Link to="/orders" className="text-link back-link"><ArrowLeft size={17} aria-hidden="true" /> Back to orders</Link>
-      <div className="page-heading"><h1>{state.status === 'ready' ? 'Order #' + state.data.order.id : 'Order details'}</h1></div>
+      <div className="page-heading"><h1>{heading}</h1></div>
       {state.status === 'loading' && <Status>Loading the order…</Status>}
       {state.status === 'error' && (state.code === 404
         ? <Status>This order is unavailable.</Status>

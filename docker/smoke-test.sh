@@ -115,3 +115,12 @@ wait "$first_pid"
 wait "$second_pid"
 test "$(sort "$workdir"/restock-*.log)" = $'Demo stock batch ci-concurrent added 0 keys.\nDemo stock batch ci-concurrent added 460 keys.'
 echo 'Concurrent demo restock passed: 460 new keys, one batch.'
+
+docker tag catalog-production catalog-release
+if RESTOCK_BATCH='invalid batch' bash scripts/migrate-release.sh >"$workdir/restock-invalid.log" 2>&1; then
+  echo 'The release accepted an invalid batch name.' >&2
+  exit 1
+fi
+grep -Fx 'Invalid demo stock batch name.' "$workdir/restock-invalid.log"
+SEED_DEMO=false RESTOCK_BATCH=ci-release bash scripts/migrate-release.sh | grep -Fx 'Demo stock batch ci-release added 460 keys.'
+SEED_DEMO=false RESTOCK_BATCH=ci-release bash scripts/migrate-release.sh | grep -Fx 'Demo stock batch ci-release added 0 keys.'

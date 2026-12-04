@@ -2,6 +2,7 @@ import { ArrowLeft, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useCart } from '../buyer/state';
+import { usePageTitle } from '../usePageTitle';
 import { LocalImage, OfferRow, Status, Tags } from './components';
 import { money, useApi, type Product } from './api';
 
@@ -9,6 +10,8 @@ export function ProductPage() {
   const { slug = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const { state, retry } = useApi<Product>('/api/products/' + encodeURIComponent(slug));
+  usePageTitle(state.status === 'ready' ? state.data.product.title
+    : state.status === 'error' && state.code === 404 ? 'Game not found' : 'Game details');
   const cart = useCart();
   const [message, setMessage] = useState('');
   const back = <Link className="text-link back-link" to="/search"><ArrowLeft size={17} aria-hidden="true" /> Back to catalog</Link>;
@@ -86,6 +89,7 @@ export function ProductPage() {
 }
 
 export function NotFoundPage() {
+  usePageTitle('Page not found');
   return (
     <main id="content" tabIndex={-1} className="wrap page">
       <h1>Page not found</h1>

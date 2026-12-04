@@ -4,11 +4,13 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
   test('browse, filter, search and select a shareable offer at ' + viewport.width + 'px', async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
+    await expect(page).toHaveTitle('Indie game marketplace – Night Arcade');
     await expect(page.getByRole('heading', { name: 'Find your next obsession.' })).toBeVisible();
     const hero = page.getByRole('region', { name: 'Discover' }).locator('img');
     await expect.poll(() => hero.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
     await expect(page.getByRole('region', { name: 'Featured games' }).getByRole('heading', { name: 'Neon Divide' })).toBeVisible();
     await page.getByRole('link', { name: 'Explore the catalog' }).click();
+    await expect(page).toHaveTitle('Game catalog – Night Arcade');
     await expect(page.getByRole('heading', { name: 'Game catalog' })).toBeVisible();
     await expect(page.getByRole('main')).toBeFocused();
 
@@ -30,8 +32,10 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1280, height: 900 
     await search.pressSequentially('divid');
     await expect(page).toHaveURL(/q=neon\+divid/);
     await expect(page.getByRole('heading', { name: 'Search results' })).toBeVisible();
+    await expect(page).toHaveTitle('Search results – Night Arcade');
     await page.getByRole('link', { name: /Neon Divide/ }).click();
     await expect(page.getByRole('heading', { name: 'Neon Divide' })).toBeVisible();
+    await expect(page).toHaveTitle('Neon Divide – Night Arcade');
     const cheapest = page.getByRole('radio', { name: /Afterglow Games/ });
     const alternative = page.getByRole('radio', { name: /Moonbase Keys/ });
     await expect(page.getByRole('main')).toBeFocused();

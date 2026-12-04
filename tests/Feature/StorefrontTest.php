@@ -14,8 +14,13 @@ class StorefrontTest extends DatabaseTestCase
         $this->seed(DemoCatalogSeeder::class);
         config(['deployment.sha' => str_repeat('a', 40)]);
 
-        foreach (['/', '/search?q=neon&platform=steam', '/product/neon-divide?offer=2'] as $path) {
-            $this->get($path)->assertOk()->assertSee('id="catalog-root"', false)->assertHeaderMissing('Set-Cookie');
+        foreach ([
+            '/' => 'Indie game marketplace', '/search' => 'Game catalog', '/search?q=neon&platform=steam' => 'Search results',
+            '/product/neon-divide?offer=2' => 'Neon Divide', '/login' => 'Sign in', '/register' => 'Create account',
+            '/cart' => 'Your cart', '/checkout' => 'Checkout', '/orders' => 'Order history', '/orders/99' => 'Order details',
+        ] as $path => $title) {
+            $this->get($path)->assertOk()->assertSee('id="catalog-root"', false)
+                ->assertSee('<title>'.$title.' – Night Arcade</title>', false)->assertHeaderMissing('Set-Cookie');
         }
 
         foreach (['/up', '/api/catalog', '/api/homepage', '/api/products', '/api/products/neon-divide',
@@ -112,11 +117,33 @@ class StorefrontTest extends DatabaseTestCase
             ->assertJsonValidationErrors(['sort', 'region', 'platform', 'per_page', 'page', 'max_price']);
     }
 
+    public function test_search_recovers_title_phrases_and_rejects_unrelated_or_loose_matches(): void
+    {
+        $this->seed(DemoCatalogSeeder::class);
+
+        foreach ([
+            'neon divide 2' => 'neon-divide',
+            'frost relay xbox' => 'frost-relay',
+            'the neon divide' => 'neon-divide',
+            'dusk harbor ps5' => 'dusk-harbor',
+            'nein divde' => 'neon-divide',
+            'red wake' => 'redwake',
+            'amber' => 'amber-express',
+            'ember' => 'ember-archive',
+        ] as $query => $slug) {
+            $this->getJson('/api/products?q='.urlencode($query))->assertOk()->assertJsonCount(1, 'products')
+                ->assertJsonPath('products.0.slug', $slug);
+        }
+
+        foreach (['nein snowfall', 'xyzzq toothpaste', 'frost toothpaste', 'past', 'witch'] as $query) {
+            $this->getJson('/api/products?q='.urlencode($query))->assertOk()->assertJsonCount(0, 'products');
+        }
+    }
+
     public function test_offer_selection_defaults_to_cheapest_available_and_never_exposes_keys(): void
     {
         $this->seed(DemoCatalogSeeder::class);
         $this->seed(DemoProductSeeder::class);
-        DB::table('products')->where('slug', DemoProductSeeder::SLUG)->update(['title' => 'Signal Drift Persistence Check']);
 
         $response = $this->getJson('/api/products/neon-divide')->assertOk()
             ->assertJsonPath('product.price_cents', 1299)
@@ -141,6 +168,29 @@ class StorefrontTest extends DatabaseTestCase
         $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.title', 'Signal Drift')
             ->assertJsonPath('product.has_offers', false)
             ->assertJsonCount(0, 'offers');
+    }
+
+    public function test_legacy_title_correction_targets_only_the_original_row_and_is_safe_to_repeat(): void
+    {
+        $products = DB::table('products');
+        $fixture = 'Signal Drift Persistence Check';
+        $products->insert(['id' => 1, 'slug' => 'signal-drift', 'title' => $fixture]);
+        $products->insert(['id' => 99, 'slug' => 'another-game', 'title' => $fixture]);
+        $before = (array) DB::table('products')->find(1);
+        $migration = require database_path('migrations/2026_12_04_000009_restore_signal_drift_title.php');
+
+        $migration->up();
+        $migration->up();
+        $this->assertSame(array_replace($before, ['title' => 'Signal Drift', 'search_name' => 'signal drift']),
+            (array) DB::table('products')->find(1));
+        $this->assertDatabaseHas('products', ['id' => 99, 'title' => $fixture]);
+        $this->getJson('/api/catalog')->assertOk()->assertJsonFragment(['id' => 1, 'slug' => 'signal-drift', 'title' => 'Signal Drift']);
+        $this->getJson('/api/products/signal-drift')->assertOk()->assertJsonPath('product.title', 'Signal Drift');
+
+        $products->where('id', 1)->update(['title' => 'An editorial title']);
+        $migration->up();
+        $migration->down();
+        $this->assertDatabaseHas('products', ['id' => 1, 'title' => 'An editorial title']);
     }
 
     public function test_seeding_preserves_a_legacy_edit_and_does_not_restore_retired_inventory(): void

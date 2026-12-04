@@ -49,6 +49,7 @@ const sections: Record<Block['type'], ComponentType<{ block: Block }>> = {
 };
 
 export function HomePage() {
+  usePageTitle('Indie game marketplace');
   const { state, retry } = useApi<{ blocks: Block[] }>('/api/homepage');
 
   if (state.status === 'loading') return <main id="content" tabIndex={-1} className="wrap page"><Status>Loading the homepage…</Status></main>;
@@ -71,3 +72,4 @@ export function HomePage() {
     </main>
   );
 }
+import { usePageTitle } from '../usePageTitle';

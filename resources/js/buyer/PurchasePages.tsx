@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LocalImage, Status } from '../storefront/components';
 import { money, platforms, regions, useApi } from '../storefront/api';
+import { usePageTitle } from '../usePageTitle';
 import { BuyerOnly } from './AccountPages';
 import { BuyerError, cartQuotePath, requestMessage, type Attempt, type Buyer, type OrderReceipt, type Payment, type QuoteItem } from './client';
 import { cartMatchesStorage, readAttempt, saveAttempt, useAuth, useCart } from './state';
 
 export function CartPage() {
+  usePageTitle('Your cart');
   const cart = useCart();
   const { state, retry } = useApi<{ items: QuoteItem[] }>(cartQuotePath(cart.items));
   const offers = state.status === 'ready' ? new Map(state.data.items.map((offer) => [offer.offer_id, offer])) : null;
@@ -63,6 +65,7 @@ export function CartPage() {
 const definitiveConflicts = ['price_changed', 'out_of_stock', 'offer_missing'];
 
 function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
+  usePageTitle('Checkout');
   const cart = useCart();
   const auth = useAuth();
   const navigate = useNavigate();

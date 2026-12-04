@@ -119,6 +119,7 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
   const query = params.get('q');
+  usePageTitle(query ? 'Search results' : 'Game catalog');
   const clear = () => setParams(new URLSearchParams());
   const active = Object.entries(filterLabels(params)).filter(([, label]) => Boolean(label));
   const toolbar = useRef<HTMLDivElement>(null);
@@ -182,3 +183,4 @@ export function CatalogPage() {
     </main>
   );
 }
+import { usePageTitle } from '../usePageTitle';

@@ -36,7 +36,7 @@ export function exactDeployUrl(hook, sha) {
   return target;
 }
 
-export function validateRelease({ sha, origin, hook, database }) {
+export function validateRelease({ sha, origin, hook, database, restockBatch = '' }) {
   originUrl(origin);
   exactDeployUrl(hook, sha);
   const db = url(database, 'Neon migration URL');
@@ -44,6 +44,8 @@ export function validateRelease({ sha, origin, hook, database }) {
     && !db.hostname.includes('-pooler') && db.username && db.password && db.pathname.length > 1
     && ['require', 'verify-ca', 'verify-full'].includes(db.searchParams.get('sslmode')),
   'Configure a direct Neon migration URL with TLS required.');
+  assert(typeof restockBatch === 'string' && (restockBatch === '' || /^[a-z0-9][a-z0-9-]{0,39}$/.test(restockBatch)),
+    'Use a demo stock batch of 1–40 lowercase letters, digits or hyphens starting with a letter or digit.');
 }
 
 export async function initiateDeploy(hook, sha, request = fetch) {
@@ -147,7 +149,7 @@ async function main() {
   const hook = process.env.RENDER_DEPLOY_HOOK_URL;
   switch (process.argv[2]) {
     case 'validate':
-      validateRelease({ sha, origin, hook, database: process.env.NEON_MIGRATION_DB_URL });
+      validateRelease({ sha, origin, hook, database: process.env.NEON_MIGRATION_DB_URL, restockBatch: process.env.RESTOCK_BATCH });
       console.log('Production release configuration is valid.');
       break;
     case 'trigger':
