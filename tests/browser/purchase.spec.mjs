@@ -22,10 +22,16 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.getByRole('link', { name: 'Review checkout' }).press('Enter');
   await expect(page).toHaveTitle('Checkout – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
-  await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  const handoff = page.getByRole('region', { name: 'Sign in to finish your order' });
+  await expect(handoff).toContainText('Prices and stock checked just now.');
+  await expect(page.getByRole('complementary', { name: 'Order summary' })).toContainText('Afterglow Games · PlayStation · North America');
+  await handoff.getByRole('link', { name: 'Sign in' }).click();
   await expect(page).toHaveTitle('Sign in – Night Arcade');
-  await page.getByRole('link', { name: 'Create account' }).click();
+  await page.goBack();
+  await expect(page).toHaveTitle('Checkout – Night Arcade');
+  await handoff.getByRole('link', { name: 'Create account' }).click();
   await expect(page).toHaveTitle('Create account – Night Arcade');
+  await expect(page.getByRole('note')).toContainText('Your cart is saved: 1 offer, €12.99.');
   await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   const anonymous = (await page.context().cookies()).find(({ name }) => name.endsWith('_session'));
   expect(anonymous).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
