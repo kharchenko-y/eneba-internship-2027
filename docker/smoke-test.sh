@@ -117,10 +117,27 @@ test "$(sort "$workdir"/restock-*.log)" = $'Demo stock batch ci-concurrent added
 echo 'Concurrent demo restock passed: 460 new keys, one batch.'
 
 docker tag catalog-production catalog-release
-if RESTOCK_BATCH='invalid batch' bash scripts/migrate-release.sh >"$workdir/restock-invalid.log" 2>&1; then
+smoke_release() (
+  # In CI only, the disposable PostgreSQL service is exposed on the runner's loopback interface.
+  docker() {
+    local subcommand=$1
+    shift
+    command docker "$subcommand" --network host "$@"
+  }
+  export -f docker
+  SEED_DEMO=false RESTOCK_BATCH="$1" bash scripts/migrate-release.sh
+)
+
+if smoke_release 'invalid batch' >"$workdir/restock-invalid.log" 2>&1; then
   echo 'The release accepted an invalid batch name.' >&2
   exit 1
 fi
 grep -Fx 'Invalid demo stock batch name.' "$workdir/restock-invalid.log"
-SEED_DEMO=false RESTOCK_BATCH=ci-release bash scripts/migrate-release.sh | grep -Fx 'Demo stock batch ci-release added 460 keys.'
-SEED_DEMO=false RESTOCK_BATCH=ci-release bash scripts/migrate-release.sh | grep -Fx 'Demo stock batch ci-release added 0 keys.'
+default_release=$(smoke_release '')
+if grep -q '^Demo stock batch ' <<<"$default_release"; then
+  echo 'A release with a blank batch unexpectedly restocked.' >&2
+  exit 1
+fi
+echo 'Release with a blank batch skipped restock.'
+smoke_release ci-release | grep -Fx 'Demo stock batch ci-release added 460 keys.'
+smoke_release ci-release | grep -Fx 'Demo stock batch ci-release added 0 keys.'
