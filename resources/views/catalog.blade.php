@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Browse indie games and compare demo seller offers by platform, activation region and price.">
-    <meta name="theme-color" content="#15101f">
-    <title>Night Arcade · Indie game marketplace</title>
+    <meta name="theme-color" content="#2e1261">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <title>{{ $pageTitle }} – Night Arcade</title>
     @viteReactRefresh
     @vite('resources/js/main.tsx')
 </head>

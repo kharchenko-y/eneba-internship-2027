@@ -4,13 +4,28 @@ import { expect, test } from '@playwright/test';
 test('a buyer recovers a confirmed purchase, receives a key and returns to their order history', async ({ browser, page }) => {
   const email = `buyer-${randomUUID()}@example.com`;
   const password = 'browser-demo-password';
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/product/dusk-harbor');
-  await page.getByRole('button', { name: 'Add to cart' }).click();
-  await page.getByRole('link', { name: 'View cart' }).click();
+  const defaultOffer = page.getByRole('radio', { name: /Pixel Harbor/ });
+  const alternative = page.getByRole('radio', { name: /Afterglow Games/ });
+  await expect(defaultOffer).toBeChecked();
+  await defaultOffer.press('ArrowDown');
+  await expect(page).toHaveURL(/\/product\/dusk-harbor\?offer=\d+$/);
+  await expect(alternative).toBeChecked();
+  await expect(page.getByRole('complementary', { name: 'Selected offer' })).toContainText('Afterglow Games');
+  await page.getByRole('button', { name: 'Add to cart' }).press('Enter');
+  await page.getByRole('link', { name: 'View cart' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
-  await page.getByRole('link', { name: 'Review checkout' }).click();
+  await expect(page).toHaveTitle('Your cart – Night Arcade');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('article')).toContainText('Afterglow Games');
+  await page.getByRole('link', { name: 'Review checkout' }).press('Enter');
+  await expect(page).toHaveTitle('Checkout – Night Arcade');
+  await expect(page.getByRole('main')).toBeFocused();
   await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  await expect(page).toHaveTitle('Sign in – Night Arcade');
   await page.getByRole('link', { name: 'Create account' }).click();
+  await expect(page).toHaveTitle('Create account – Night Arcade');
   await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   const anonymous = (await page.context().cookies()).find(({ name }) => name.endsWith('_session'));
   expect(anonymous).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
@@ -20,6 +35,8 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByRole('complementary', { name: 'Order summary' }))
+    .toContainText('Afterglow Games · PlayStation · North America');
   const displaced = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     await displaced.addCookies([anonymous]);
@@ -31,7 +48,7 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
 
   await page.getByRole('button', { name: 'Decline demo payment' }).click();
   await expect(page.getByRole('alert')).toHaveText('The simulated payment was declined.');
-  await expect(page.getByRole('link', { name: 'Cart, 1 offers' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cart, 1 offer' })).toBeVisible();
   const confirmations = [];
   await page.route('**/api/checkout', async (route) => {
     confirmations.push(route.request().postDataJSON());
@@ -53,11 +70,16 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   expect(confirmations[0]).toEqual(confirmations[1]);
   const receipt = page.url();
   await expect(page.locator('code')).toHaveText(/^DEMO-/);
+  await expect(page).toHaveTitle(/Order #[1-9]\d* – Night Arcade/);
+  await expect(page.getByRole('main')).toContainText('Afterglow Games');
   await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Back to orders' }).click();
+  await page.getByRole('link', { name: 'Back to orders' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
+  await expect(page).toHaveTitle('Order history – Night Arcade');
+  await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Orders', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Sign in' })).toBeVisible();
   await page.goto(receipt);
@@ -71,4 +93,34 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
 
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('a stale cart requires price acceptance and blocks a sold-out offer on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  let inStock = true;
+  await page.route(/\/api\/cart\?offers/, async (route) => {
+    const response = await route.fetch();
+    const quote = await response.json();
+    for (const item of quote.items) {
+      item.price_cents = 399;
+      item.in_stock = inStock;
+    }
+    await route.fulfill({ json: quote });
+  });
+
+  await page.goto('/product/paper-summit');
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('link', { name: 'View cart' }).click();
+  await expect(page.getByRole('button', { name: 'Review checkout' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Accept new price €3.99' }).click();
+  await expect(page.getByRole('link', { name: 'Review checkout' })).toBeVisible();
+  await expect(page.getByRole('complementary')).toContainText('€3.99');
+
+  inStock = false;
+  await page.reload();
+  await expect(page.getByText('Sold out', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review checkout' })).toBeDisabled();
+  await page.getByRole('button', { name: /Remove Paper Summit/ }).click();
+  await expect(page.getByText('Your cart is empty.')).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
 });

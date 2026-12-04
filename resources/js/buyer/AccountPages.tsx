@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Status } from '../storefront/components';
+import { usePageTitle } from '../usePageTitle';
 import { BuyerError, internalReturn, requestMessage, type Buyer } from './client';
 import { useAuth } from './state';
 
@@ -14,6 +15,7 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const register = mode === 'register';
+  usePageTitle(register ? 'Create account' : 'Sign in');
 
   if (auth.session?.user) return <Navigate to={next} replace />;
 
@@ -48,7 +50,7 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main id="content" className="wrap page account-page">
+    <main id="content" tabIndex={-1} className="wrap page account-page">
       <section className="buyer-panel account-panel">
         <h1>{register ? 'Create account' : 'Sign in'}</h1>
         <p>{register ? 'Create an account to receive demo keys and see your orders.' : 'Access your orders and demo keys.'}</p>
@@ -76,12 +78,13 @@ export function AccountPage({ mode }: { mode: 'login' | 'register' }) {
 
 export function BuyerOnly({ heading, children }: { heading: string; children: (buyer: Buyer) => ReactNode }) {
   const auth = useAuth();
+  usePageTitle(auth.session?.user ? null : heading);
   const { pathname } = useLocation();
 
   if (auth.session?.user) return children(auth.session.user);
 
   return (
-    <main id="content" className="wrap page buyer-page">
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
       <div className="page-heading"><h1>{heading}</h1></div>
       {auth.loading ? <Status>Checking your account…</Status> : auth.unavailable
         ? <Status retry={() => void auth.refresh().catch(() => undefined)}>Your session could not be reached.</Status>

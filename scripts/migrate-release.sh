@@ -2,6 +2,12 @@
 set -euo pipefail
 
 : "${DB_URL:?Missing Neon migration credential}"
+restock_batch=${RESTOCK_BATCH:-}
+if [[ -n "$restock_batch" && ! "$restock_batch" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; then
+  echo 'Invalid demo stock batch name.' >&2
+  exit 1
+fi
+
 umask 077
 log=$(mktemp)
 trap 'rm -f -- "$log"' EXIT
@@ -28,5 +34,14 @@ fi
 if [[ "${SEED_DEMO:-false}" == true ]]; then
   run_artisan 'Optional storefront seed' db:seed --force --class=DemoCatalogSeeder
   echo 'Insert-only storefront seed completed.'
+fi
+if [[ -n "$restock_batch" ]]; then
+  run_artisan 'Optional demo restock' demo:restock "$restock_batch"
+  inserted=$(sed -nE 's/^Demo stock batch [a-z0-9-]+ added ([0-9]+) keys\.[[:space:]]*$/\1/p' "$log")
+  if [[ ! "$inserted" =~ ^[0-9]+$ ]]; then
+    echo 'The restock command did not report an inserted count.' >&2
+    exit 1
+  fi
+  printf 'Demo stock batch %s added %s keys.\n' "$restock_batch" "$inserted"
 fi
 echo 'Production migrations completed.'

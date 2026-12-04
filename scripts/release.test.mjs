@@ -34,6 +34,16 @@ test('Render initiation sets exactly one full ref and does not print the credent
   }), { message: 'Render did not accept the deploy request (HTTP 409).' });
 });
 
+test('release preflight accepts a named restock and rejects malformed batch names without echoing them', () => {
+  const inputs = { sha, origin, hook, database };
+  for (const restockBatch of ['', 'restock-2026-12', '9', 'a'.repeat(40)]) {
+    assert.doesNotThrow(() => validateRelease({ ...inputs, restockBatch }));
+  }
+  for (const restockBatch of [null, 'A', '-batch', 'name with space', 'name\n', 'x'.repeat(41), 'bad;command']) {
+    assert.throws(() => validateRelease({ ...inputs, restockBatch }), /Use a demo stock batch/);
+  }
+});
+
 function publicResponses({ cookie = false, failAsset = false, neverCurrent = false, orderLeak = false } = {}) {
   const calls = [];
   let versionPolls = 0;

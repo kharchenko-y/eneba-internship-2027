@@ -8,6 +8,11 @@ on:
         required: true
         type: boolean
         default: false
+      restock_batch:
+        description: Optional named demo stock batch. Leave blank to skip restock.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -52,6 +57,7 @@ jobs:
         env:
           NEON_MIGRATION_DB_URL: ${{ secrets.NEON_MIGRATION_DB_URL }}
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RESTOCK_BATCH: ${{ inputs.restock_batch }}
         run: node scripts/release.mjs validate
       - name: Build the locked image for migrations
         run: docker build --tag catalog-release .
@@ -64,10 +70,11 @@ jobs:
             echo 'Main advanced during the build. Dispatch the new CI-verified revision.' >&2
             exit 1
           fi
-      - name: Migrate Neon and conditionally insert the storefront demo
+      - name: Migrate Neon and run opted-in demo data operations
         env:
           DB_URL: ${{ secrets.NEON_MIGRATION_DB_URL }}
           SEED_DEMO: ${{ inputs.seed_demo }}
+          RESTOCK_BATCH: ${{ inputs.restock_batch }}
         run: bash scripts/migrate-release.sh
       - name: Initiate an exact-SHA deploy on Render
         env:

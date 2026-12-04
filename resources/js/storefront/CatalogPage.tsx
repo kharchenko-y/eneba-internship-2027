@@ -1,8 +1,8 @@
-import { ArrowDownUp, ChevronRight, SlidersHorizontal } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowDownUp, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ProductCard, Status } from './components';
-import { platforms, regions, useApi, type Catalog } from './api';
+import { money, platforms, regions, useApi, type Catalog } from './api';
 
 const sortLabels = {
   relevance: 'Recommended',
@@ -26,13 +26,35 @@ function priceInput(value: string | null) {
   return value !== null && /^\d+$/.test(value) ? String(Number(value) / 100) : '';
 }
 
+function filterLabels(params: URLSearchParams) {
+  const platform = params.get('platform');
+  const region = params.get('region');
+  const minimum = priceInput(params.get('min_price'));
+  const maximum = priceInput(params.get('max_price'));
+  return {
+    platform: platform && platforms[platform],
+    region: region && regions[region],
+    min_price: minimum !== '' && 'From ' + money(Number(minimum) * 100),
+    max_price: maximum !== '' && 'Up to ' + money(Number(maximum) * 100),
+  };
+}
+
 function Filters({ params, onChange }: { params: URLSearchParams; onChange: (params: URLSearchParams) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
+  const toggle = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const count = Object.values(filterLabels(params)).filter(Boolean).length;
   const reset = () => {
     setError('');
+    restoreFocus();
     onChange(updateFilters(params, { platform: '', region: '', min_price: '', max_price: '' }));
   };
+
+  function restoreFocus() {
+    const target = toggle.current?.getClientRects().length ? toggle.current : heading.current;
+    target?.focus({ preventScroll: true });
+  }
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,6 +67,7 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
     }
 
     setError('');
+    restoreFocus();
     onChange(updateFilters(params, {
       platform: String(data.get('platform') ?? ''),
       region: String(data.get('region') ?? ''),
@@ -56,9 +79,9 @@ function Filters({ params, onChange }: { params: URLSearchParams; onChange: (par
 
   return (
     <aside className="filter-panel">
-      <h2 className="desktop-filter-title"><SlidersHorizontal size={17} aria-hidden="true" /> Filters</h2>
-      <button className="filter-toggle" aria-expanded={expanded} aria-controls="catalog-filters"
-        onClick={() => setExpanded(!expanded)}><SlidersHorizontal size={18} aria-hidden="true" /> Filters
+      <h2 className="desktop-filter-title" ref={heading} tabIndex={-1}><SlidersHorizontal size={17} aria-hidden="true" /> Filters</h2>
+      <button type="button" ref={toggle} className="filter-toggle" aria-expanded={expanded} aria-controls="catalog-filters"
+        onClick={() => setExpanded(!expanded)}><SlidersHorizontal size={18} aria-hidden="true" /> {count ? `Filters (${count})` : 'Filters'}
         <ChevronRight className={expanded ? 'expanded' : ''} size={16} aria-hidden="true" />
       </button>
       <form className={expanded ? 'filter-fields open' : 'filter-fields'} id="catalog-filters"
@@ -96,7 +119,15 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const { state, retry } = useApi<Catalog>('/api/products?' + params.toString());
   const query = params.get('q');
+  usePageTitle(query ? 'Search results' : 'Game catalog');
   const clear = () => setParams(new URLSearchParams());
+  const active = Object.entries(filterLabels(params)).filter(([, label]) => Boolean(label));
+  const toolbar = useRef<HTMLDivElement>(null);
+
+  function removeFilters(keys: string[]) {
+    toolbar.current?.focus({ preventScroll: true });
+    setParams(updateFilters(params, Object.fromEntries(keys.map((key) => [key, '']))));
+  }
 
   function pageUrl(page: number) {
     const next = new URLSearchParams(params);
@@ -105,15 +136,16 @@ export function CatalogPage() {
   }
 
   return (
-    <main id="content" className="wrap page catalog-page">
+    <main id="content" tabIndex={-1} className="wrap page catalog-page">
       <div className="page-heading">
         <h1>{query ? 'Search results' : 'Game catalog'}</h1>
         {query && <p>Games matching “{query}”</p>}
       </div>
       <div className="catalog-layout">
         <Filters params={params} onChange={setParams} />
-        <div className="catalog-results">
-          <div className="results-toolbar">
+        <section className="catalog-results" aria-labelledby="catalog-results-heading">
+          <h2 className="sr-only" id="catalog-results-heading">Matching games</h2>
+          <div className="results-toolbar" tabIndex={-1} ref={toolbar}>
             <span aria-live="polite">{state.status === 'ready'
               ? state.data.pagination.total + (state.data.pagination.total === 1 ? ' game' : ' games')
               : 'Games'}</span>
@@ -125,6 +157,15 @@ export function CatalogPage() {
               </select>
             </label>
           </div>
+          {active.length > 0 && <div className="applied-filters" role="group" aria-label="Applied filters">
+            {active.map(([key, label]) => <button type="button" key={key} className="filter-chip"
+              onClick={() => removeFilters([key])} aria-label={'Remove filter: ' + label}>
+              {label}<X size={14} aria-hidden="true" />
+            </button>)}
+            <button type="button" className="reset-button" onClick={() => removeFilters(active.map(([key]) => key))}>
+              Reset filters
+            </button>
+          </div>}
           {state.status === 'loading' && <Status>Loading games…</Status>}
           {state.status === 'error' && (state.code === 422
             ? <Status retry={clear} actionLabel="Reset search">Some search settings are invalid. Reset the search to continue.</Status>
@@ -137,8 +178,9 @@ export function CatalogPage() {
             <span>Page {state.data.pagination.page} of {state.data.pagination.last_page}</span>
             {state.data.pagination.page < Math.min(state.data.pagination.last_page, 200) && <Link to={pageUrl(state.data.pagination.page + 1)}>Next</Link>}
           </nav>}
-        </div>
+        </section>
       </div>
     </main>
   );
 }
+import { usePageTitle } from '../usePageTitle';
