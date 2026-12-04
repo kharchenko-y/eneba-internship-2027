@@ -149,7 +149,9 @@ test('product return restores the full browse URL and focuses the matching card 
   await expect(card).toBeVisible();
   await card.click();
   await expect(page.getByRole('heading', { name: 'Pelagic Echo', level: 1 })).toBeVisible();
-  await page.getByRole('radio', { name: /Afterglow Games/ }).check();
+  const alternative = page.getByRole('radio', { name: /Afterglow Games/ });
+  await page.locator('label.offer-row', { has: alternative }).click();
+  await expect(alternative).toBeChecked();
   await expect(page).toHaveURL(/\/product\/pelagic-echo\?offer=\d+$/);
   const back = page.getByRole('link', { name: 'Back to catalog' });
   await expect(back).toHaveAttribute('href', search);

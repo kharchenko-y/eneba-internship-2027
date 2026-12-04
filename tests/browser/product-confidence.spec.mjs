@@ -98,7 +98,8 @@ test('desktop product page explains details, compatibility, offer cues and relat
   await expect(page.locator('label.offer-row', { has: rated })).toContainText('99.4% positive');
   const panel = page.getByRole('complementary', { name: 'Selected offer' });
   await expect(panel).toContainText('PlayStation key · North America only');
-  await rated.check();
+  await page.locator('label.offer-row', { has: rated }).click();
+  await expect(rated).toBeChecked();
   await expect(page).toHaveURL(/\/product\/dusk-harbor\?offer=\d+$/);
   await expect(panel).toContainText('Afterglow Games');
   await expect(panel).toContainText('€12.99');
@@ -188,7 +189,9 @@ test('every platform has activation steps and every region has plain-language wo
 
 async function addDuskHarborFromAfterglow(page) {
   await page.goto('/product/dusk-harbor');
-  await page.getByRole('radio', { name: /Afterglow Games/ }).check();
+  const alternative = page.getByRole('radio', { name: /Afterglow Games/ });
+  await page.locator('label.offer-row', { has: alternative }).click();
+  await expect(alternative).toBeChecked();
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await page.getByRole('link', { name: 'View cart' }).click();
   await page.getByRole('link', { name: 'Review checkout' }).click();
