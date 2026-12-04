@@ -121,7 +121,10 @@ button.button:disabled { opacity: .58; }
 .section-heading .text-link { font-size: .9rem; }
 .product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; }
 .product-card { min-width: 0; border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); transition: border-color .16s ease, transform .16s ease; }
-.product-card:hover { border-color: var(--control-line); transform: translateY(-3px); }
+.product-card:hover { border-color: var(--control-line); }
+@media (hover: hover) and (pointer: fine) {
+  .product-card:hover { transform: translateY(-3px); }
+}
 .card-link { display: grid; height: 100%; grid-template-rows: auto 1fr; border-radius: inherit; }
 .card-art { position: relative; aspect-ratio: 1.44; overflow: hidden; border-radius: .8rem .8rem 0 0; background: var(--field); }
 .home .card-art { aspect-ratio: 1.67; }
