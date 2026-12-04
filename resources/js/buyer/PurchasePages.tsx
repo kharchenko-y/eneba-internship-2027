@@ -1,12 +1,69 @@
-import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LocalImage, Status } from '../storefront/components';
 import { money, platforms, regions, useApi } from '../storefront/api';
 import { usePageTitle } from '../usePageTitle';
 import { BuyerOnly } from './AccountPages';
-import { BuyerError, cartQuotePath, requestMessage, type Attempt, type Buyer, type OrderReceipt, type Payment, type QuoteItem } from './client';
+import { BuyerError, cartQuotePath, requestMessage, type Attempt, type Buyer, type CartItem, type OrderReceipt, type Payment, type QuoteItem } from './client';
 import { cartMatchesStorage, readAttempt, saveAttempt, useAuth, useCart } from './state';
+import './purchase-confidence.css';
+
+type QuoteState = ReturnType<typeof useApi<{ items: QuoteItem[] }>>['state'];
+
+function lineProblem(item: CartItem, quote: QuoteState) {
+  if (quote.status !== 'ready') return null;
+  const offer = quote.data.items.find((entry) => entry.offer_id === item.offer_id);
+  if (!offer) return 'Offer unavailable';
+  if (!offer.in_stock) return 'Sold out';
+  if (offer.price_cents !== item.price_cents) return 'Price changed to ' + money(offer.price_cents);
+  return null;
+}
+
+// The live price and stock check shown beside every checkout action.
+function QuoteCheck({ quote, items, retry }: { quote: QuoteState; items: CartItem[]; retry: () => void }) {
+  if (quote.status === 'loading') return <p className="buyer-muted" role="status">Checking current prices and stock…</p>;
+  if (quote.status === 'error') return <Status retry={retry}>Current offers could not be checked.</Status>;
+  const problems = items.filter((item) => lineProblem(item, quote) !== null).length;
+  return problems === 0
+    ? <p className="quote-check ok" role="status"><CheckCircle2 size={17} aria-hidden="true" />
+      <span>Prices and stock checked just now. {items.length === 1 ? 'Your offer is' : `All ${items.length} offers are`} available at these prices.</span></p>
+    : <p className="quote-check" role="status"><span>
+      {problems === 1 ? 'One offer has' : `${problems} offers have`} changed since you added {problems === 1 ? 'it' : 'them'}.{' '}
+      <Link className="text-link" to="/cart">Review your cart</Link></span></p>;
+}
+
+function SummaryLines({ items, quote }: { items: { offer_id: number; price_cents: number }[]; quote?: QuoteState }) {
+  const cart = useCart();
+  return (
+    <ul className="summary-lines">
+      {items.map((item) => {
+        const line = cart.items.find((entry) => entry.offer_id === item.offer_id);
+        const problem = line && quote ? lineProblem(line, quote) : null;
+        return <li key={item.offer_id}>
+          <div>
+            <strong>{line?.title ?? 'Offer ' + item.offer_id}</strong>
+            {line && <small className="buyer-muted">{[
+              line.seller, line.platform && platforms[line.platform], line.region && regions[line.region],
+            ].filter(Boolean).join(' · ')}</small>}
+            {problem && <small className="inline-error">{problem}</small>}
+          </div>
+          <span>{money(item.price_cents)}</span>
+        </li>;
+      })}
+    </ul>
+  );
+}
+
+function DemoPaymentNote() {
+  return (
+    <ul className="demo-payment-note">
+      <li>No card details are collected and no real money is charged.</li>
+      <li><strong>Approve</strong> assigns one fictional DEMO key per offer and opens your receipt.</li>
+      <li><strong>Decline</strong> assigns nothing and keeps your cart.</li>
+    </ul>
+  );
+}
 
 export function CartPage() {
   usePageTitle('Your cart');
@@ -168,20 +225,7 @@ function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
       <div className="buyer-layout checkout-layout">
         <aside className="buyer-panel cart-summary" aria-labelledby="checkout-summary">
           <h2 id="checkout-summary">Order summary</h2>
-          <ul className="summary-lines">
-            {(attempt?.items ?? cart.items).map((item) => {
-              const line = cart.items.find((entry) => entry.offer_id === item.offer_id);
-              return <li key={item.offer_id}>
-                <div>
-                  <strong>{line?.title ?? 'Offer ' + item.offer_id}</strong>
-                  {line && <small className="buyer-muted">{[
-                    line.seller, line.platform && platforms[line.platform], line.region && regions[line.region],
-                  ].filter(Boolean).join(' · ')}</small>}
-                </div>
-                <span>{money(item.price_cents)}</span>
-              </li>;
-            })}
-          </ul>
+          <SummaryLines items={attempt?.items ?? cart.items} quote={attempt ? undefined : quote} />
           <div className="summary-total"><span>Total</span><strong>{money(total)}</strong></div>
         </aside>
         <section className="buyer-panel payment-panel">
@@ -193,9 +237,10 @@ function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
               {sending ? 'Checking payment…' : 'Retry confirmation'}
             </button>
           </> : <>
-            {quote.status === 'loading' && <p className="buyer-muted" role="status">Checking prices and stock…</p>}
-            {quote.status === 'error' && <Status retry={refreshQuote}>Current offers could not be checked.</Status>}
-            {quote.status === 'ready' && !confirmed && <p className="buyer-muted">Review your cart before confirming payment.</p>}
+            {cart.items.length === 0
+              ? <p className="buyer-muted">Your cart is empty. <Link className="text-link" to="/search">Explore the catalog</Link></p>
+              : <QuoteCheck quote={quote} items={cart.items} retry={refreshQuote} />}
+            <DemoPaymentNote />
             <div className="payment-actions">
               <button type="button" className="button primary" disabled={!confirmed || sending} onClick={() => void submit('approve')}>
                 {sending ? 'Checking payment…' : 'Approve demo payment'}
@@ -211,6 +256,48 @@ function ConfirmPurchase({ buyer }: { buyer: Buyer }) {
   );
 }
 
+// Guests keep their browser cart and see the same live check before choosing
+// to sign in or create an account. Both return to /checkout, which checks
+// prices and stock again before payment can be confirmed.
+function GuestCheckout() {
+  usePageTitle('Checkout');
+  const cart = useCart();
+  const { state: quote, retry } = useApi<{ items: QuoteItem[] }>(cartQuotePath(cart.items));
+  const total = cart.items.reduce((cost, item) => cost + item.price_cents, 0);
+  const next = encodeURIComponent('/checkout');
+
+  return (
+    <main id="content" tabIndex={-1} className="wrap page buyer-page">
+      <Link to="/cart" className="text-link back-link"><ArrowLeft size={17} aria-hidden="true" /> Back to cart</Link>
+      <div className="page-heading"><h1>Checkout</h1><p>This is a demo. No payment details or real money are used.</p></div>
+      {cart.items.length === 0 ? <div className="buyer-panel login-prompt">
+        <p>Your cart is empty.</p><Link className="button primary" to="/search">Explore the catalog <ArrowRight size={17} aria-hidden="true" /></Link>
+      </div> : <div className="buyer-layout checkout-layout">
+        <aside className="buyer-panel cart-summary" aria-labelledby="checkout-summary">
+          <h2 id="checkout-summary">Order summary</h2>
+          <SummaryLines items={cart.items} quote={quote} />
+          <div className="summary-total"><span>Total</span><strong>{money(total)}</strong></div>
+        </aside>
+        <section className="buyer-panel payment-panel guest-handoff" aria-labelledby="guest-handoff">
+          <h2 id="guest-handoff">Sign in to finish your order</h2>
+          <QuoteCheck quote={quote} items={cart.items} retry={retry} />
+          <p className="buyer-muted">
+            Your cart stays saved in this browser. After you sign in or create an account you come straight back here,
+            and prices and stock are checked again before you confirm the demo payment.
+          </p>
+          <div className="payment-actions">
+            <Link className="button primary" to={'/login?next=' + next}>Sign in</Link>
+            <Link className="button secondary" to={'/register?next=' + next}>Create account</Link>
+          </div>
+          <DemoPaymentNote />
+        </section>
+      </div>}
+    </main>
+  );
+}
+
 export function CheckoutPage() {
+  const auth = useAuth();
+  if (!auth.session?.user && !auth.loading && !auth.unavailable) return <GuestCheckout />;
   return <BuyerOnly heading="Checkout">{(buyer) => <ConfirmPurchase key={buyer.id} buyer={buyer} />}</BuyerOnly>;
 }
