@@ -59,4 +59,4 @@ Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the 
 
 Enable `seed_demo` to populate a new demo environment. To restock an existing demo deliberately, enter a new batch name in an approved release. The workflow adds ten keys to each stocked demo offer, skips the deliberate sold-out examples, and reports the inserted count. Reuse the same batch name to retry an interrupted run safely.
 
-The complete development conversations accompany the submission as a separate private archive with an index linking each session to its milestone. Keep that archive and infrastructure credentials outside Git.
+Development conversation records are kept in a separate submission archive with a milestone index. The archive is being checked for complete coverage before submission. Keep conversation records and infrastructure credentials outside Git.
