@@ -24,6 +24,19 @@ button { cursor: pointer; }
 button:disabled, input:disabled { cursor: not-allowed; }
 button, input, select, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Route changes and the skip link focus the main landmark. Keep that cue
+   near the start of the content without framing the entire page. */
+main#content { position: relative; }
+main#content:focus-visible { outline: none; }
+main#content:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset-block-start: .45rem;
+  inset-inline-start: 0;
+  inline-size: 1.75rem;
+  border-block-start: 3px solid var(--accent);
+  pointer-events: none;
+}
 img { display: block; width: 100%; height: 100%; object-fit: cover; }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3, .wordmark { font-family: var(--heading); }

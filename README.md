@@ -9,7 +9,7 @@ Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/) o
 1. Browse featured games, filter by platform or open Games under €10. In this revision, typing `nein divde` suggests Neon Divide with its starting price. Suggestions search the whole catalog. You can clear catalog filters and keep your search text.
 2. On the product page, compare seller prices, ratings and availability. Check regional compatibility, fictional activation guidance and game details. The selected offer is shareable from the product URL. Back to catalog restores a valid browse context. On a phone, the seller list comes before Add to cart.
 3. Review the cart. Guest checkout shows the chosen seller, platform, activation region, live quote check and total. Sign in or create an account to return to the same cart and recheck availability.
-4. Decline the simulated payment to see the recoverable error, then approve it. Open Orders to revisit the receipt and copy the demo key. Ember Archive demonstrates the sold-out state.
+4. On a local demo database, decline the simulated payment to see how checkout recovers, then approve it. Open Orders to revisit the receipt and copy the fictional key. Ember Archive demonstrates the sold-out state.
 
 ## Architecture
 
@@ -23,7 +23,7 @@ The focus is the full buyer journey. Seeded sellers and fictional games make sel
 
 The browser stores the cart locally, so it follows the browser rather than the account. Checkout validates price and stock against PostgreSQL. There are no pre-payment stock reservations. A competing purchase can sell the last key before confirmation, in which case the buyer returns to the cart. Session and order data persist in PostgreSQL across deployments.
 
-Sign-in allows five attempts per minute for the normalized email address across client changes, plus a separate 20-attempt limit per source. Registration has its own counters. The identity limit can briefly delay the real account owner after repeated failures against that address. Known and unknown addresses receive the same failed sign-in and retry messages. The limit is covered locally with a database-backed cache. Verification through Render belongs to the next approved release.
+Sign-in allows five attempts per minute for a normalized email address, plus a separate 20-attempt limit per source. Registration has its own counters. The identity limit can briefly delay the real account owner after repeated failures against that address. Known and unknown addresses receive the same failed sign-in and retry messages. The local HTTPS test checks the identity limit across client contexts with a database-backed cache. An approved check on Render used one synthetic identity through the ordinary ingress and observed five HTTP 422 responses followed by HTTP 429 with a 56-second retry delay. That run covers the identity limit on that path. The earlier proxy hypothesis and the separate source-IP limit on Render remain unverified.
 
 ## Local development
 
@@ -54,13 +54,9 @@ Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the 
 
 1. Keep Render auto-deploy off and use `/up` for the health check. Retain the current production environment settings and stable app key.
 2. Set `NEON_MIGRATION_DB_URL` to the direct TLS migration connection and `RENDER_DEPLOY_HOOK_URL` to this service's hook in GitHub Actions secrets.
-3. After Catalog CI passes on `main`, dispatch **Release storefront** on `main`. Enable `seed_demo` for the initial storefront release. Later runs default to schema migration and app deploy.
+3. After Catalog CI passes on `main` and the release is approved, dispatch **Release storefront** on `main`. Use `seed_demo=false` and leave `restock_batch` blank for an ordinary release.
 4. The workflow applies additive migrations, deploys the tested SHA, and waits for `/api/version` to attest that SHA before checking the live HTTPS routes. Free instances can take time to wake up. Apache binds to `0.0.0.0:$PORT` and startup performs no migrations or seeds.
 
-Enable `seed_demo` once for the catalog-polish release to insert the new games and the `catalog-polish-v1` stock batch. Leave `restock_batch` blank for an ordinary release. To add stock intentionally, enter a new batch name in the approved release workflow. The workflow adds ten keys to each stocked demo offer, skips the deliberate sold-out examples, and reports the inserted count. Reuse the same batch name to retry an interrupted run safely.
-
-The marketplace migration fills missing game metadata for the existing 24 demo titles and adds homepage shelves. The ordinary marketplace release uses `seed_demo=false` with a blank `restock_batch`.
-
-The catalog-polish release also includes a migration that corrects the `Signal Drift Persistence Check` title on the original `signal-drift` row. It requires the original row ID and exact old title, so a different title or record is preserved.
+Enable `seed_demo` to populate a new demo environment. To restock an existing demo deliberately, enter a new batch name in an approved release. The workflow adds ten keys to each stocked demo offer, skips the deliberate sold-out examples, and reports the inserted count. Reuse the same batch name to retry an interrupted run safely.
 
 The complete development conversations accompany the submission as a separate private archive with an index linking each session to its milestone. Keep that archive and infrastructure credentials outside Git.

@@ -1,9 +1,24 @@
 /* Product detail page. Every rule is scoped to .product-page so the shared
    catalog stylesheet stays unchanged. */
 
-.product-page .pd-header { align-items: center; }
+.product-page .purchase-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-block: 0 1.4rem;
+}
+.product-page .pd-header {
+  grid-template-columns: clamp(8.5rem, 14vw, 11rem) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 1.6rem);
+}
+.product-page .pd-header .detail-copy { gap: .55rem; }
+.product-page .pd-header h1 { font-size: clamp(2.15rem, 4vw, 3.45rem); }
 .product-page .pd-byline { color: var(--muted); font-weight: 650; }
 
+.product-page .offers-section { gap: .65rem; }
+.product-page .offers-section h2 { font-size: 1.5rem; }
+.product-page .offer-price { display: grid; justify-items: end; gap: .15rem; }
+.product-page .offer-price strong { font-size: 1.15rem; }
+.product-page .offer-price del { color: var(--muted); font-size: .83rem; }
 .product-page .offer-cues { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
 .product-page .offer-cue {
   display: inline-block; padding: .1rem .4rem; border-radius: .3rem;
@@ -13,6 +28,12 @@
 .product-page .offer-cue.rated { color: var(--violet); background: var(--field); border: 1px solid var(--control-line); }
 .product-page .offer-row.unavailable .offer-cue { display: none; }
 
+.product-page .purchase-panel {
+  padding: 1.25rem;
+  border-color: var(--control-line);
+}
+.product-page .selected-summary strong { font-size: 1.85rem; }
+.product-page .product-actions > .primary { flex-basis: 100%; min-height: 2.85rem; }
 .product-page .pd-fit { display: flex; align-items: center; gap: .45rem; color: var(--violet); font-size: .88rem; font-weight: 700; }
 .product-page .pd-fit svg { flex-shrink: 0; }
 
@@ -36,6 +57,14 @@
 .product-page .pd-related { display: grid; gap: 1rem; margin-top: 2rem; }
 .product-page .pd-related h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); }
 
+@media (min-width: 751px) {
+  .product-page .purchase-layout:has(> .purchase-panel) {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 27%);
+    gap: 1rem 1.4rem;
+  }
+  .product-page .purchase-panel { grid-area: 1 / 2 / span 2; }
+}
+
 @media (max-width: 870px) {
   .product-page .pd-info { grid-template-columns: minmax(0, 1fr); }
 }
@@ -49,7 +78,7 @@
   .product-page .pd-header .detail-copy { gap: .4rem; }
   .product-page .pd-header h1 { font-size: clamp(1.6rem, 8vw, 2.2rem); }
   .product-page .pd-byline { font-size: .84rem; }
-  .product-page .purchase-layout { margin-block: 1rem; gap: .8rem; }
+  .product-page .purchase-layout { margin-block: 0 1rem; gap: .8rem; }
   .product-page .offers-section { gap: .6rem; }
   .product-page .offers-section h2 { font-size: 1.35rem; }
   .product-page .purchase-panel { gap: .6rem; padding: .85rem; }

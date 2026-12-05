@@ -141,36 +141,36 @@ export function ProductPage() {
   return (
     <main id="content" tabIndex={-1} className="wrap page product-page">
       {back}
-      <div className="product-detail pd-header">
-        <div className="detail-art"><LocalImage path={product.cover_path} eager sizes="(max-width: 650px) 88px, 288px" /></div>
-        <div className="detail-copy">
-          <h1>{product.title}</h1>
-          {byline && <p className="pd-byline">{byline}</p>}
-          <Tags product={product} />
-        </div>
-      </div>
       <div className="purchase-layout">
+        <div className="product-detail pd-header">
+          <div className="detail-art"><LocalImage path={product.cover_path} eager sizes="(max-width: 650px) 88px, (max-width: 970px) 136px, (max-width: 1257px) 14vw, 176px" /></div>
+          <div className="detail-copy">
+            <h1>{product.title}</h1>
+            {byline && <p className="pd-byline">{byline}</p>}
+            <Tags product={product} />
+          </div>
+        </div>
         <section className="offers-section" aria-labelledby="seller-offers">
-        <h2 id="seller-offers">Seller offers</h2>
-        {requested !== null && !chosen && <p className="inline-error" role="status">
-          The shared offer is unavailable.{selected && ' The lowest available offer is selected.'}
-        </p>}
-        {offers.length === 0 ? <Status>No sellers have listed this game yet.</Status> : (
-          <>
-            {!selected && <p className="stock-label">All offers are sold out.</p>}
-            <fieldset className="offer-list">
-              <legend className="sr-only">Choose an available offer</legend>
-              {offers.map((offer) => <OfferChoice key={offer.id} offer={offer} selected={selected?.id === offer.id}
-                cues={cues.get(offer.id) ?? []}
-                onSelect={() => {
-                  setMessage('');
-                  const next = new URLSearchParams(params);
-                  next.set('offer', String(offer.id));
-                  setParams(next, { replace: true, state: location.state });
-                }} />)}
-            </fieldset>
-          </>
-        )}
+          <h2 id="seller-offers">Seller offers</h2>
+          {requested !== null && !chosen && <p className="inline-error" role="status">
+            The shared offer is unavailable.{selected && ' The lowest available offer is selected.'}
+          </p>}
+          {offers.length === 0 ? <Status>No sellers have listed this game yet.</Status> : (
+            <>
+              {!selected && <p className="stock-label">All offers are sold out.</p>}
+              <fieldset className="offer-list">
+                <legend className="sr-only">Choose an available offer</legend>
+                {offers.map((offer) => <OfferChoice key={offer.id} offer={offer} selected={selected?.id === offer.id}
+                  cues={cues.get(offer.id) ?? []}
+                  onSelect={() => {
+                    setMessage('');
+                    const next = new URLSearchParams(params);
+                    next.set('offer', String(offer.id));
+                    setParams(next, { replace: true, state: location.state });
+                  }} />)}
+              </fieldset>
+            </>
+          )}
         </section>
         {selected && <aside className="purchase-panel" aria-label="Selected offer">
           <div className="selected-summary" aria-live="polite">
