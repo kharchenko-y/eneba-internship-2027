@@ -1,9 +1,10 @@
-import { ArrowRight, Gamepad2, ImageOff, LogOut, ReceiptText, Search, ShoppingCart, UserRound } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowRight, Gamepad2, ImageOff, LogOut, ReceiptText, ShoppingCart, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { requestMessage } from '../buyer/client';
 import { useAuth, useCart } from '../buyer/state';
-import { money, platforms, regions, type Listing, type Offer } from './api';
+import { catalogFilterKeys, money, platforms, regions, type CatalogReturn, type Listing, type Offer } from './api';
+import { SearchSuggestions } from './SearchSuggestions';
 
 function searchQuery(params: URLSearchParams, query: string) {
   const next = new URLSearchParams(params);
@@ -36,10 +37,9 @@ export function Header() {
     return () => window.clearTimeout(debounce);
   }, [catalog, committed, draft, params, setParams]);
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const next = searchQuery(catalog ? params : new URLSearchParams(), draft.trim());
-    if (catalog) {
+  function search(global = false) {
+    const next = searchQuery(catalog && !global ? params : new URLSearchParams(), draft.trim());
+    if (catalog && !global) {
       if (next.toString() !== params.toString()) setParams(next);
     } else {
       navigate({ pathname: '/search', search: next.toString() });
@@ -67,12 +67,9 @@ export function Header() {
           <span className="brand-mark" aria-hidden="true"><Gamepad2 size={21} strokeWidth={2.2} /></span>
           <span>Night<span className="brand-accent"> Arcade</span></span>
         </Link>
-        <form className="header-search" role="search" onSubmit={search}>
-          <label className="sr-only" htmlFor="game-search">Search games</label>
-          <input id="game-search" type="search" value={draft} maxLength={100}
-            autoComplete="off" placeholder="Search games" onChange={(event) => setDraft(event.target.value)} />
-          <button type="submit" aria-label="Submit search"><Search size={18} aria-hidden="true" /></button>
-        </form>
+        <SearchSuggestions query={draft} onQuery={setDraft} onSubmit={() => search()} onGlobalSearch={() => search(true)}
+          filtered={catalog && catalogFilterKeys.some((key) => params.has(key))}
+          onSelect={(product) => navigate('/product/' + encodeURIComponent(product.slug))} />
         <nav className="buyer-actions" aria-label="Buyer navigation">
           <Link to="/cart" className="action-link" aria-label={`Cart, ${cart.items.length} ${cart.items.length === 1 ? 'offer' : 'offers'}`}>
             <ShoppingCart size={18} aria-hidden="true" /><span className="cart-count">{cart.items.length}</span>
@@ -98,13 +95,24 @@ export function Header() {
   );
 }
 
-export function LocalImage({ path, eager = false }: { path: string | null; eager?: boolean }) {
+const smallerCovers: Partial<Record<string, string>> = {
+  '/art/dusk-harbor.webp': '/art/dusk-harbor-360-df0957438db3.webp',
+  '/art/ember-archive.webp': '/art/ember-archive-360-425f759e7a04.webp',
+  '/art/frost-relay.webp': '/art/frost-relay-360-0f11910b0ce2.webp',
+  '/art/hollow-atlas.webp': '/art/hollow-atlas-360-36aac12ea9cb.webp',
+  '/art/neon-divide.webp': '/art/neon-divide-360-5ac5c3f5b503.webp',
+  '/art/verdant-circuit.webp': '/art/verdant-circuit-360-a42c11d0ec9f.webp',
+};
+
+export function LocalImage({ path, eager = false, sizes }: { path: string | null; eager?: boolean; sizes?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!path?.startsWith('/art/') || failed === path) {
     return <span className="art-placeholder" aria-hidden="true"><ImageOff size={28} /></span>;
   }
 
-  return <img src={path} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'}
+  const smaller = sizes && smallerCovers[path];
+  return <img src={path} srcSet={smaller ? `${smaller} 360w, ${path} 720w` : undefined}
+    sizes={smaller ? sizes : undefined} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'}
     onError={() => setFailed(path)} />;
 }
 
@@ -117,19 +125,33 @@ export function Tags({ product }: { product: Listing }) {
   );
 }
 
-export function ProductCard({ product }: { product: Listing }) {
+export function ProductCard({ product, catalogReturn }: { product: Listing; catalogReturn?: CatalogReturn }) {
+  const price = product.price_cents;
+  const original = product.original_price_cents;
+  const discount = price !== null && original !== null && original > price ? Math.round((original - price) / original * 100) : 0;
+  const availability = product.in_stock_offer_count;
+
   return (
-    <article className="product-card">
-      <Link to={'/product/' + encodeURIComponent(product.slug)} className="card-link">
-        <div className="card-art"><LocalImage path={product.cover_path} /></div>
+    <article className="product-card" id={catalogReturn && 'game-' + catalogReturn.anchor}>
+      <Link to={'/product/' + encodeURIComponent(product.slug)} state={catalogReturn && { catalogReturn }} className="card-link">
+        <div className="card-art">
+          <LocalImage path={product.cover_path} sizes="(max-width: 650px) calc(50vw - 1.33rem), (max-width: 870px) calc(33vw - 1.74rem), 290px" />
+          {discount > 0 && <span className="card-discount" aria-label={`${discount}% off`}>−{discount}%</span>}
+        </div>
         <div className="card-content">
           <h3>{product.title}</h3>
           <Tags product={product} />
           <div className="card-price">
-            {product.price_cents === null
+            {price === null
               ? <span className="stock-label">{product.has_offers ? 'Sold out' : 'No offers yet'}</span>
-              : <Price current={product.price_cents} original={product.original_price_cents} />}
-            <ArrowRight className="card-arrow" size={17} aria-hidden="true" />
+              : <>
+                <strong><span>From </span>{money(price)}</strong>
+                {discount > 0 && original !== null && <del><span className="sr-only">Original price </span>{money(original)}</del>}
+              </>}
+          </div>
+          <div className="card-offers">
+            {availability > 0 && <span>{availability} {availability === 1 ? 'offer' : 'offers'}</span>}
+            <span>{product.has_offers ? 'View offers' : 'View game'} <ArrowRight size={14} aria-hidden="true" /></span>
           </div>
         </div>
       </Link>

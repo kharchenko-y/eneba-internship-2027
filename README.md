@@ -6,9 +6,9 @@ An indie game marketplace for the Eneba internship assignment. Laravel serves th
 
 Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/) or follow the local setup below to try this revision. The first public request can take a moment while the free Render instance wakes up.
 
-1. Browse the homepage or search for Neon Divide. In this revision, a platform shortcut opens a filtered catalog and `nein divde` also finds Neon Divide.
-2. On the product page, compare seller prices, ratings and availability. Choose an available seller and add the offer to your cart. The selected offer is shareable from the product URL. On a phone, the seller list comes before Add to cart.
-3. Review the cart and sign in or register with a throwaway email address and a demo-only password. Checkout shows the chosen seller, platform, activation region and total.
+1. Browse featured games, filter by platform or open Games under €10. In this revision, typing `nein divde` suggests Neon Divide with its starting price. Suggestions search the whole catalog. You can clear catalog filters and keep your search text.
+2. On the product page, compare seller prices, ratings and availability. Check regional compatibility, fictional activation guidance and game details. The selected offer is shareable from the product URL. Back to catalog restores a valid browse context. On a phone, the seller list comes before Add to cart.
+3. Review the cart. Guest checkout shows the chosen seller, platform, activation region, live quote check and total. Sign in or create an account to return to the same cart and recheck availability.
 4. Decline the simulated payment to see the recoverable error, then approve it. Open Orders to revisit the receipt and copy the demo key. Ember Archive demonstrates the sold-out state.
 
 ## Architecture
@@ -22,6 +22,8 @@ Open the [public storefront](https://eneba-internship-2027-ouc5.onrender.com/) o
 The focus is the full buyer journey. Seeded sellers and fictional games make seller comparison, regional compatibility and low stock testable without running a seller portal. The demo uses EUR and one key per selected offer per order. A simulated provider makes decline and retry reproducible without payment credentials or real money.
 
 The browser stores the cart locally, so it follows the browser rather than the account. Checkout validates price and stock against PostgreSQL. There are no pre-payment stock reservations. A competing purchase can sell the last key before confirmation, in which case the buyer returns to the cart. Session and order data persist in PostgreSQL across deployments.
+
+Sign-in allows five attempts per minute for the normalized email address across client changes, plus a separate 20-attempt limit per source. Registration has its own counters. The identity limit can briefly delay the real account owner after repeated failures against that address. Known and unknown addresses receive the same failed sign-in and retry messages. The limit is covered locally with a database-backed cache. Verification through Render belongs to the next approved release.
 
 ## Local development
 
@@ -56,6 +58,8 @@ Catalog CI runs the release script tests, PHPUnit on disposable PostgreSQL, the 
 4. The workflow applies additive migrations, deploys the tested SHA, and waits for `/api/version` to attest that SHA before checking the live HTTPS routes. Free instances can take time to wake up. Apache binds to `0.0.0.0:$PORT` and startup performs no migrations or seeds.
 
 Enable `seed_demo` once for the catalog-polish release to insert the new games and the `catalog-polish-v1` stock batch. Leave `restock_batch` blank for an ordinary release. To add stock intentionally, enter a new batch name in the approved release workflow. The workflow adds ten keys to each stocked demo offer, skips the deliberate sold-out examples, and reports the inserted count. Reuse the same batch name to retry an interrupted run safely.
+
+The marketplace migration fills missing game metadata for the existing 24 demo titles and adds homepage shelves. The ordinary marketplace release uses `seed_demo=false` with a blank `restock_batch`.
 
 The catalog-polish release also includes a migration that corrects the `Signal Drift Persistence Check` title on the original `signal-drift` row. It requires the original row ID and exact old title, so a different title or record is preserved.
 

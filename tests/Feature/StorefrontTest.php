@@ -24,7 +24,9 @@ class StorefrontTest extends DatabaseTestCase
         }
 
         foreach (['/up', '/api/catalog', '/api/homepage', '/api/products', '/api/products/neon-divide',
-            '/api/homepage/blocks/discover/banner', '/api/homepage/blocks/featured/featured', '/api/homepage/blocks/deals/deals'] as $path) {
+            '/api/homepage/blocks/discover/banner', '/api/homepage/blocks/featured/featured', '/api/homepage/blocks/deals/deals',
+            '/api/homepage/blocks/platforms/platforms', '/api/homepage/blocks/under-10/under-10',
+            '/api/homepage/blocks/best-sellers/best-sellers'] as $path) {
             $this->get($path)->assertOk()->assertHeaderMissing('Set-Cookie');
         }
 
@@ -40,17 +42,41 @@ class StorefrontTest extends DatabaseTestCase
         }
     }
 
+    public function test_product_preview_uses_the_canonical_origin_and_handles_missing_art(): void
+    {
+        $this->seed(DemoProductSeeder::class);
+        $this->seed(DemoCatalogSeeder::class);
+        config(['app.url' => 'https://marketplace.example/']);
+
+        $response = $this->get('/product/neon-divide?offer=2', ['Host' => 'untrusted.example']);
+        $response->assertOk()->assertHeaderMissing('Set-Cookie')
+            ->assertSee('<meta name="description" content="Race the storm across a vertical city', false)
+            ->assertSee('<meta property="og:title" content="Neon Divide – Night Arcade">', false)
+            ->assertSee('<meta property="og:description" content="Race the storm across a vertical city', false)
+            ->assertSee('<link rel="canonical" href="https://marketplace.example/product/neon-divide">', false)
+            ->assertSee('<meta property="og:url" content="https://marketplace.example/product/neon-divide">', false)
+            ->assertSee('<meta property="og:image" content="https://marketplace.example/art/neon-divide.webp">', false)
+            ->assertDontSee('untrusted.example')
+            ->assertDontSee('offer=2');
+
+        $this->get('/product/signal-drift')->assertOk()->assertHeaderMissing('Set-Cookie')
+            ->assertSee('<meta property="og:title" content="Signal Drift – Night Arcade">', false)
+            ->assertDontSee('og:image');
+        $this->get('/search')->assertOk()->assertDontSee('og:image');
+    }
+
     public function test_homepage_order_and_presence_follow_database_edits_and_feeds_are_independent(): void
     {
         $this->seed(DemoCatalogSeeder::class);
-        $this->getJson('/api/homepage')->assertJsonPath('blocks.0.type', 'banner')
-            ->assertJsonPath('blocks.1.type', 'featured')->assertJsonPath('blocks.2.type', 'deals');
+        $layout = $this->getJson('/api/homepage')->assertOk()->json('blocks');
+        $this->assertSame(['banner', 'platforms', 'featured', 'deals', 'under-10', 'best-sellers'], array_column($layout, 'type'));
 
         DB::table('homepage_blocks')->where('slug', 'deals')->update(['position' => 1]);
         DB::table('homepage_blocks')->where('slug', 'discover')->update(['enabled' => false]);
-        $this->getJson('/api/homepage')->assertOk()->assertJsonCount(2, 'blocks')
+        $this->getJson('/api/homepage')->assertOk()->assertJsonCount(5, 'blocks')
             ->assertJsonPath('blocks.0.source', '/api/homepage/blocks/deals/deals')
-            ->assertJsonPath('blocks.1.source', '/api/homepage/blocks/featured/featured');
+            ->assertJsonPath('blocks.1.source', '/api/homepage/blocks/platforms/platforms')
+            ->assertJsonPath('blocks.2.source', '/api/homepage/blocks/featured/featured');
         $this->getJson('/api/homepage/blocks/discover/banner')->assertNotFound();
         $this->getJson('/api/homepage/blocks/deals/featured')->assertNotFound();
         $this->getJson('/api/homepage/blocks/deals/deals')->assertOk()->assertJsonPath('type', 'deals')

@@ -22,10 +22,16 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await page.getByRole('link', { name: 'Review checkout' }).press('Enter');
   await expect(page).toHaveTitle('Checkout – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
-  await page.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  const handoff = page.getByRole('region', { name: 'Sign in to finish your order' });
+  await expect(handoff).toContainText('Prices and stock checked just now.');
+  await expect(page.getByRole('complementary', { name: 'Order summary' })).toContainText('Afterglow Games · PlayStation · North America');
+  await handoff.getByRole('link', { name: 'Sign in' }).click();
   await expect(page).toHaveTitle('Sign in – Night Arcade');
-  await page.getByRole('link', { name: 'Create account' }).click();
+  await page.goBack();
+  await expect(page).toHaveTitle('Checkout – Night Arcade');
+  await handoff.getByRole('link', { name: 'Create account' }).click();
   await expect(page).toHaveTitle('Create account – Night Arcade');
+  await expect(page.getByRole('note')).toContainText('Your cart is saved: 1 offer, €12.99.');
   await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   const anonymous = (await page.context().cookies()).find(({ name }) => name.endsWith('_session'));
   expect(anonymous).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
@@ -74,10 +80,17 @@ test('a buyer recovers a confirmed purchase, receives a key and returns to their
   await expect(page.getByRole('main')).toContainText('Afterglow Games');
   await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
 
+  const historyResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/orders' && response.status() === 200,
+  );
   await page.getByRole('link', { name: 'Back to orders' }).press('Enter');
+  const history = await historyResponse;
+  expect(history.headers()['cache-control']).toMatch(/\bno-store\b/);
+  expect(await history.text()).not.toContain('DEMO-');
   await expect(page.getByRole('heading', { name: 'Order history' })).toBeVisible();
   await expect(page).toHaveTitle('Order history – Night Arcade');
   await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('link', { name: /Dusk Harbor Order #/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Order #/ })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Buyer navigation' }).getByRole('link', { name: 'Orders', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -123,4 +136,28 @@ test('a stale cart requires price acceptance and blocks a sold-out offer on desk
   await page.getByRole('button', { name: /Remove Paper Summit/ }).click();
   await expect(page.getByText('Your cart is empty.')).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
+});
+
+test('the browser cart survives reload and follows updates from another tab', async ({ page, context }) => {
+  const other = await context.newPage();
+  try {
+    await other.goto('/cart');
+    await expect(other.getByText('Your cart is empty.')).toBeVisible();
+    await page.bringToFront();
+    await page.goto('/product/dusk-harbor');
+    const defaultOffer = page.getByRole('radio', { name: /Pixel Harbor/ });
+    await expect(defaultOffer).toBeChecked();
+    await defaultOffer.press('ArrowDown');
+    await expect(page.getByRole('radio', { name: /Afterglow Games/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+    await expect(other.getByRole('article')).toContainText('Afterglow Games');
+    await other.reload();
+    await expect(other.getByRole('article')).toContainText('Afterglow Games');
+    const summary = other.getByRole('complementary').filter({ has: other.getByRole('heading', { name: 'Order summary' }) });
+    await expect(summary).toContainText('€12.99');
+    await other.getByRole('button', { name: /Remove Dusk Harbor/ }).click();
+    await expect(page.getByRole('link', { name: 'Cart, 0 offers' })).toBeVisible();
+  } finally {
+    await other.close();
+  }
 });

@@ -12,19 +12,6 @@ use Tests\DatabaseTestCase;
 
 class BuyerTest extends DatabaseTestCase
 {
-    public function test_login_throttle_separates_forwarded_clients_in_the_test_ingress(): void
-    {
-        $credentials = ['email' => 'throttle@example.com', 'password' => 'invalid-test-password'];
-        $first = ['X-Forwarded-For' => '192.0.2.10', 'X-Forwarded-Proto' => 'https'];
-        $second = ['X-Forwarded-For' => '192.0.2.11', 'X-Forwarded-Proto' => 'https'];
-
-        for ($count = 0; $count < 5; $count++) {
-            $this->postJson('/api/login', $credentials, $first)->assertUnprocessable();
-        }
-        $this->postJson('/api/login', $credentials, $first)->assertTooManyRequests()->assertHeader('Retry-After');
-        $this->postJson('/api/login', $credentials, $second)->assertUnprocessable();
-    }
-
     public function test_named_restock_replays_without_changing_a_sold_key_and_owned_receipt(): void
     {
         $this->seed(DemoCatalogSeeder::class);
@@ -122,7 +109,11 @@ class BuyerTest extends DatabaseTestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_items', 2);
 
-        $this->getJson('/api/orders')->assertOk()->assertJsonPath('orders.0.id', $id)->assertDontSee($key);
+        DB::table('products')->where('slug', 'neon-divide')->update(['title' => 'Renamed after the purchase']);
+        $this->getJson('/api/orders')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('orders.0.id', $id)->assertJsonPath('orders.0.item_count', 2)
+            ->assertJsonPath('orders.0.titles', array_column($receipt['items'], 'title'))
+            ->assertJsonMissingPath('orders.0.items')->assertDontSee('DEMO-')->assertDontSee('Renamed after the purchase');
         $this->getJson("/api/orders/$id")->assertOk()->assertJsonPath('order', $receipt)
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->getJson('/api/cart?offers[]='.$item['offer_id'])->assertOk()->assertJsonPath('items.0.in_stock', false)

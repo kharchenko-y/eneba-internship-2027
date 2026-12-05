@@ -11,6 +11,10 @@ class StorefrontCatalog
 {
     public const PLATFORMS = ['steam', 'gog', 'xbox', 'playstation'];
     public const REGIONS = ['global', 'europe', 'north-america'];
+
+    public const GENRES = ['action', 'adventure', 'simulation', 'strategy', 'platformer', 'puzzle', 'rpg', 'rhythm'];
+
+    public const STOCK_FILTERS = ['in-stock', 'sold-out'];
     public const SORTS = ['relevance', 'featured', 'price-asc', 'price-desc', 'title'];
 
     public function search(array $filters): LengthAwarePaginator
@@ -23,12 +27,19 @@ class StorefrontCatalog
             $this->applySearch($query, $term, $sort === 'relevance');
         }
 
-        foreach (['platform', 'region'] as $field) {
+        foreach (['platform', 'region', 'genre'] as $field) {
             if (isset($filters[$field])) {
                 $query->where("products.$field", $filters[$field]);
             }
         }
 
+        if (($filters['stock'] ?? null) === 'in-stock') {
+            $query->whereNotNull('best.price_cents');
+        } elseif (($filters['stock'] ?? null) === 'sold-out') {
+            $query->whereNull('best.price_cents')->whereExists(
+                DB::table('offers')->selectRaw('1')->whereColumn('offers.product_id', 'products.id')
+            );
+        }
         if (isset($filters['min_price'])) {
             $query->where('best.price_cents', '>=', $filters['min_price']);
         }
@@ -62,9 +73,46 @@ class StorefrontCatalog
             ->orderBy('products.id')->limit(4)->get();
     }
 
+    public function platformCounts(): Collection
+    {
+        return $this->listings()->whereNotNull('products.game_name')
+            ->whereIn('products.platform', self::PLATFORMS)->whereNotNull('best.price_cents')
+            ->select('products.platform')->selectRaw('count(*)::integer as product_count')
+            ->groupBy('products.platform')->orderBy('products.platform')->get();
+    }
+
+    public function underTen(): Collection
+    {
+        return $this->listings()->whereNotNull('products.game_name')->where('best.price_cents', '<', 1000)
+            ->orderBy('best.price_cents')->orderByDesc('products.popularity')->orderBy('products.id')->limit(4)->get();
+    }
+
+    public function bestSellers(): Collection
+    {
+        $sales = DB::table('order_items')->join('offers', 'offers.id', '=', 'order_items.offer_id')
+            ->select('offers.product_id')->selectRaw('count(*) as sold')->groupBy('offers.product_id');
+
+        $products = $this->listings()->joinSub($sales, 'sales', 'sales.product_id', '=', 'products.id')
+            ->whereNotNull('products.game_name')->whereNotNull('best.price_cents')
+            ->orderByDesc('sales.sold')->orderByDesc('products.popularity')->orderBy('products.id')->limit(4)->get();
+
+        return $products->count() < 2 ? collect() : $products;
+    }
+
     public function product(string $slug): ?object
     {
-        return $this->listings()->addSelect('products.description')->where('products.slug', $slug)->first();
+        return $this->listings()->addSelect([
+            'products.description', 'products.genre', 'products.developer', 'products.release_date', 'products.languages',
+        ])->where('products.slug', $slug)->first();
+    }
+
+    public function related(object $product): Collection
+    {
+        return $this->listings()->whereNotNull('products.game_name')->where('products.id', '<>', $product->id)
+            ->whereNotNull('best.price_cents')
+            ->orderByRaw('(case when products.platform = ? then 1 else 0 end + case when products.genre = ? then 1 else 0 end) desc',
+                [$product->platform, $product->genre])
+            ->orderByDesc('products.popularity')->orderBy('products.id')->limit(4)->get();
     }
 
     public function offers(int $product): Collection
@@ -84,6 +132,7 @@ class StorefrontCatalog
     {
         $best = DB::table('offers')
             ->select('offers.price_cents', 'offers.original_price_cents')
+            ->selectRaw('count(*) over () as offer_count')
             ->whereColumn('offers.product_id', 'products.id')
             ->whereExists(Inventory::availableForOfferColumn())
             ->orderBy('offers.price_cents')->orderBy('offers.id')->limit(1);
@@ -94,7 +143,8 @@ class StorefrontCatalog
                 'products.region', 'products.cover_path',
                 'best.price_cents', 'best.original_price_cents',
             ])
-            ->selectRaw('exists (select 1 from offers where offers.product_id = products.id) as has_offers');
+            ->selectRaw('exists (select 1 from offers where offers.product_id = products.id) as has_offers')
+            ->selectRaw('coalesce(best.offer_count, 0)::integer as in_stock_offer_count');
     }
 
     private function applySearch(Builder $query, string $term, bool $rank): void

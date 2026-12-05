@@ -1,13 +1,13 @@
 import { ArrowRight } from 'lucide-react';
-import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { LocalImage, ProductCard, Status } from './components';
-import { useApi, type Banner, type Block, type Listing } from './api';
+import { platforms, useApi, type Block, type HomepageBlockData, type HomepageBlockType, type HomepageLayout, type HomepageShelfType } from './api';
+import { usePageTitle } from '../usePageTitle';
 
-function BannerSection({ block }: { block: Block }) {
-  const { state, retry } = useApi<{ type: 'banner'; banner: Banner }>(block.source);
-  if (state.status === 'loading') return <Status>Loading the feature…</Status>;
-  if (state.status === 'error') return <Status retry={retry}>The feature is temporarily unavailable.</Status>;
+function BannerSection({ block }: { block: Block<HomepageBlockType> }) {
+  const { state, retry } = useApi<Extract<HomepageBlockData, { type: 'banner' }>>(block.source);
+  if (state.status === 'loading') return <HomeFallback message="Loading the feature…" />;
+  if (state.status === 'error') return <HomeFallback message="The feature is temporarily unavailable." retry={retry} />;
   const { banner } = state.data;
   const destination = /^\/search(?:\?|$)|^\/product\/[a-z0-9-]+$/.test(banner.action_path) ? banner.action_path : '/search';
 
@@ -23,14 +23,45 @@ function BannerSection({ block }: { block: Block }) {
   );
 }
 
-function ProductSection({ block }: { block: Block }) {
-  const { state, retry } = useApi<{ type: 'featured' | 'deals'; products: Listing[] }>(block.source);
+function HomeFallback({ message, retry }: { message: string; retry?: () => void }) {
+  return (
+    <section className="home-fallback">
+      <h1>Discover games</h1>
+      <Status retry={retry}>{message}</Status>
+      <Link className="button primary" to="/search">Browse catalog <ArrowRight size={18} aria-hidden="true" /></Link>
+    </section>
+  );
+}
+
+function PlatformSection({ block }: { block: Block<HomepageBlockType> }) {
+  const { state, retry } = useApi<Extract<HomepageBlockData, { type: 'platforms' }>>(block.source);
+  return (
+    <section className="home-section home-platforms" aria-labelledby="platform-section-heading">
+      <div className="section-heading"><h2 id="platform-section-heading">{block.title}</h2></div>
+      {state.status === 'loading' && <Status>Loading platforms…</Status>}
+      {state.status === 'error' && <Status retry={retry}>Platforms are temporarily unavailable.</Status>}
+      {state.status === 'ready' && (state.data.platforms.length ? <div className="platform-shelf">
+        {state.data.platforms.map(({ platform, product_count }) => <Link key={platform} to={'/search?platform=' + encodeURIComponent(platform)}>
+          <strong>{platforms[platform] ?? platform}</strong><span>{product_count} {product_count === 1 ? 'game' : 'games'}</span>
+        </Link>)}
+      </div> : <Status>No platforms have games in stock.</Status>)}
+    </section>
+  );
+}
+
+function ProductSection({ block }: { block: Block<HomepageBlockType> }) {
+  const { state, retry } = useApi<Extract<HomepageBlockData, { type: HomepageShelfType }>>(block.source);
+  if (block.type === 'best-sellers' && state.status === 'ready' && state.data.products.length === 0) return null;
+
   return (
     <section className="home-section" aria-label={block.title}>
       <div className="section-heading">
         <h2>{block.title}</h2>
         {block.type === 'featured' && <Link className="text-link" to="/search">
           Browse catalog <ArrowRight size={16} aria-hidden="true" />
+        </Link>}
+        {block.type === 'under-10' && <Link className="text-link" to="/search?max_price=999">
+          View all under €10 <ArrowRight size={16} aria-hidden="true" />
         </Link>}
       </div>
       {state.status === 'loading' && <Status>Loading games…</Status>}
@@ -42,22 +73,14 @@ function ProductSection({ block }: { block: Block }) {
   );
 }
 
-const sections: Record<Block['type'], ComponentType<{ block: Block }>> = {
-  banner: BannerSection,
-  featured: ProductSection,
-  deals: ProductSection,
-};
-
 export function HomePage() {
   usePageTitle('Indie game marketplace');
-  const { state, retry } = useApi<{ blocks: Block[] }>('/api/homepage');
+  const { state, retry } = useApi<HomepageLayout>('/api/homepage');
 
-  if (state.status === 'loading') return <main id="content" tabIndex={-1} className="wrap page"><Status>Loading the homepage…</Status></main>;
-  if (state.status === 'error') return (
-    <main id="content" tabIndex={-1} className="wrap page">
-      <h1>Discover games</h1>
-      <Status retry={retry}>The homepage is temporarily unavailable.</Status>
-      <Link className="button primary" to="/search">Browse catalog <ArrowRight size={18} aria-hidden="true" /></Link>
+  if (state.status !== 'ready') return (
+    <main id="content" tabIndex={-1} className="wrap home page">
+      <HomeFallback message={state.status === 'loading' ? 'Loading the homepage…' : 'The homepage is temporarily unavailable.'}
+        retry={state.status === 'error' ? retry : undefined} />
     </main>
   );
 
@@ -65,11 +88,10 @@ export function HomePage() {
     <main id="content" tabIndex={-1} className="wrap home page">
       {!state.data.blocks.some((block) => block.type === 'banner') && <h1>Discover games</h1>}
       {state.data.blocks.map((block) => {
-        const Section = sections[block.type];
-        return Section && <Section key={block.slug} block={block} />;
+        const Section = block.type === 'banner' ? BannerSection : block.type === 'platforms' ? PlatformSection : ProductSection;
+        return <Section key={block.slug} block={block} />;
       })}
       {state.data.blocks.length === 0 && <Link className="button primary" to="/search">Browse catalog</Link>}
     </main>
   );
 }
-import { usePageTitle } from '../usePageTitle';

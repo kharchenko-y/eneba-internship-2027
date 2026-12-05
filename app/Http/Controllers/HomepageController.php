@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class HomepageController
 {
-    private const TYPES = ['banner', 'featured', 'deals'];
+    private const TYPES = ['banner', 'platforms', 'featured', 'deals', 'under-10', 'best-sellers'];
 
     public function layout(): JsonResponse
     {
@@ -46,6 +46,24 @@ class HomepageController
         $this->blockId($block, 'deals');
 
         return response()->json(['type' => 'deals', 'products' => $catalog->deals()], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function platforms(string $block, StorefrontCatalog $catalog): JsonResponse
+    {
+        $this->blockId($block, 'platforms');
+        return response()->json(['type' => 'platforms', 'platforms' => $catalog->platformCounts()], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function underTen(string $block, StorefrontCatalog $catalog): JsonResponse
+    {
+        $this->blockId($block, 'under-10');
+        return response()->json(['type' => 'under-10', 'products' => $catalog->underTen()], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function bestSellers(string $block, StorefrontCatalog $catalog): JsonResponse
+    {
+        $this->blockId($block, 'best-sellers');
+        return response()->json(['type' => 'best-sellers', 'products' => $catalog->bestSellers()], headers: ['Cache-Control' => 'no-store']);
     }
 
     private function blockId(string $slug, string $type): int

@@ -12,11 +12,15 @@ class Orders
     {
         $results = $this->owned($buyer)
             ->select(['orders.id', 'orders.total_cents', 'orders.created_at'])
-            ->selectRaw('(select count(*) from order_items where order_items.order_id = orders.id) as item_count')
+            ->selectRaw("coalesce((select json_agg(title order by id) from order_items where order_id = orders.id), '[]'::json) as game_titles")
             ->orderByDesc('orders.id')->paginate(10, page: $page);
 
         return [
-            'orders' => $results->getCollection()->map(fn (object $row): array => $this->summary($row)),
+            'orders' => $results->getCollection()->map(function (object $row): array {
+                $titles = json_decode($row->game_titles, true, flags: JSON_THROW_ON_ERROR);
+
+                return $this->summary($row, count($titles)) + ['titles' => $titles];
+            }),
             'pagination' => ['page' => $results->currentPage(), 'last_page' => $results->lastPage()],
         ];
     }
@@ -34,9 +38,8 @@ class Orders
                 'order_items.offer_id', 'order_items.product_slug', 'order_items.title', 'order_items.platform',
                 'order_items.region', 'order_items.seller', 'order_items.price_cents', 'digital_keys.code as key',
             ]);
-        $order->item_count = $items->count();
 
-        return $this->summary($order) + ['items' => $items];
+        return $this->summary($order, $items->count()) + ['items' => $items];
     }
 
     private function owned(int $buyer): Builder
@@ -44,12 +47,12 @@ class Orders
         return DB::table('orders')->where('orders.user_id', $buyer);
     }
 
-    private function summary(object $row): array
+    private function summary(object $row, int $itemCount): array
     {
         return [
             'id' => $row->id,
             'total_cents' => $row->total_cents,
-            'item_count' => $row->item_count,
+            'item_count' => $itemCount,
             'created_at' => Carbon::parse($row->created_at)->toISOString(),
         ];
     }
